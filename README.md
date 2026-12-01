@@ -4,7 +4,7 @@ A cross-chain risk guard built on Reactive Network for the [Reactive Omni Builda
 
 ![Reactive Omni Sentinel Architecture](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/architecture_diagram.png)
 
-[Demo video (2m 0s)](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
+[Demo video (2m 24s)](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
 
 An origin contract (`OriginRiskEmitter`, restricted with `onlyGuardian`) emits `CollateralRatioAlert`. A Reactive Omni contract (`ReactiveRiskSentinel`, built on `reactive-lib-omni` with `SYSTEM = 0x8888...` and `onlySystem`) checks `currentRatio < minRatio`, enforces per-vault `block.timestamp` cooldowns, increments a monotonic `callbackNonce`, and calls `SYSTEM.requestCallbackV_1_0` targeting `executeDefensiveActionWithNonce` on `DestinationLiquidatorGuard` (`onlyServiceProvider` + `onlyCallbackSender` + `processedActionIds` replay protection). Off-chain, `reactive_sentinel` runs AI triage (`--live-ai`) gated by a deterministic invariant checker (`verify_risk_event`) and turnkey cross-chain deployment + chunked latency measurement scripts (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`).
 
