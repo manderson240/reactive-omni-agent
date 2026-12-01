@@ -1,6 +1,6 @@
 # Reactive Sentinel
 
-A cross-chain risk guard built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (recommended single track: *Every Second Counts*, with full *Reactive Meets AI* Track 3 triage capability).
+A cross-chain risk guard built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (track: *Every Second Counts*).
 
 ![Reactive Omni Sentinel Architecture](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/architecture_diagram.png)
 
@@ -26,7 +26,7 @@ uv run pytest -q
 # Deterministic CLI demo
 uv run sentinel
 
-# Live AI triage CLI (Ollama OpenAI-compatible server; invariant-gated)
+# Live AI triage CLI (Ollama OpenAI-compatible server, invariant-gated)
 REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 ```
 
@@ -132,7 +132,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 
 ## Limits
 
-- Cooldown enforcement inside `ReactiveRiskSentinel` is verified with Foundry `vm.warp` (`test_reactive_sentinel_timestamp_cooldown_blocks_burst_and_allows_after_expiry`); live Lasna tests exercised distinct vaults without hitting a burst cooldown.
+- Cooldown enforcement inside `ReactiveRiskSentinel` is verified with Foundry `vm.warp` (`test_reactive_sentinel_timestamp_cooldown_blocks_burst_and_allows_after_expiry`). Live Lasna tests exercised distinct vaults without hitting a burst cooldown.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, while `ReactiveRiskSentinel` emits only the nonce-protected `executeDefensiveActionWithNonce` path.
 - The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof.
 - Live AI triage needs an OpenAI-compatible endpoint. If it fails, the deterministic invariant result is used.
@@ -153,8 +153,8 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 - Architecture diagram (`2560x1440`): [`docs/architecture_diagram.png`](docs/architecture_diagram.png)
 - Verification output screenshot (`1600x900`): [`docs/verification_screenshot.png`](docs/verification_screenshot.png)
 - Feedback report: [`docs/reactive_omni_feedback_report.md`](docs/reactive_omni_feedback_report.md)
-- Pitch walkthrough video (`120.44 s` (2m 0s), `2560x1440` H.264/AAC, under the 3 minute limit): [`docs/reactive_omni_pitch_demo.mp4`](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
-- Built during the event: the buildathon started 2026-11-05 and the first commit is 2026-11-11 (`git log --reverse`). All code is from that window.
+- Pitch walkthrough video (`143.8 s` (2m 24s), `2560x1440` H.264/AAC, under the 3 minute limit): [`docs/reactive_omni_pitch_demo.mp4`](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
+- Built during the event: the buildathon started 2026-11-05 and the first commit is 2026-11-26 (`git log --reverse`). All code is from that window.
 - Submission form text: [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md)
 
 ## License

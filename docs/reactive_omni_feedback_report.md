@@ -11,7 +11,7 @@
 
 ## 1. Summary
 
-I built three contracts: an origin contract on Base Sepolia (`OriginRiskEmitter`, `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`), a Reactive Omni contract on Lasna (`ReactiveRiskSentinel`, `0x18e89df53AD83eC26bB918a2c2357a648326d72b`), and a destination guard on Base Sepolia (`DestinationLiquidatorGuard`, `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`). Initially I submoduled legacy `reactive-lib` and deployed `0x683f503060578716023d4fd44f82616434c6fc4a` on Lasna; live Reactscan trace inspection proved Reactive Omni's `0x8888...` dispatcher rejected `react()` with `"VM only"`. Migrating to `reactive-lib-omni` (`onlySystem`, `SYSTEM.subscribe`, `SYSTEM.requestCallbackV_1_0`, and `AbstractCallback` `_CALLBACK_SENDER`) resolved it and completed live 3-hop callbacks in `2.387 s` (documented in `docs/live_loop_evidence.json`).
+I built three contracts: an origin contract on Base Sepolia (`OriginRiskEmitter`, `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`), a Reactive Omni contract on Lasna (`ReactiveRiskSentinel`, `0x18e89df53AD83eC26bB918a2c2357a648326d72b`), and a destination guard on Base Sepolia (`DestinationLiquidatorGuard`, `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`). Initially I submoduled legacy `reactive-lib` and deployed `0x683f503060578716023d4fd44f82616434c6fc4a` on Lasna. Live Reactscan trace inspection proved Reactive Omni's `0x8888...` dispatcher rejected `react()` with `"VM only"`. Migrating to `reactive-lib-omni` (`onlySystem`, `SYSTEM.subscribe`, `SYSTEM.requestCallbackV_1_0`, and `AbstractCallback` `_CALLBACK_SENDER`) resolved it and completed live 3-hop callbacks in `2.387 s` (documented in `docs/live_loop_evidence.json`).
 
 ---
 

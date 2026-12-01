@@ -1,9 +1,7 @@
 # Reactive Omni Sentinel: DoraHacks BUIDL submission
 
 **Hackathon**: [Reactive Omni Buildathon (DoraHacks #2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail)  
-**Single-Track Rule**: `is_multi_tracks_allowed: false` (only ONE track can be selected when submitting)  
-**Primary Recommended Track**: *Every Second Counts* (`$2,000` 1st and `$250` runner-up, a time-sensitive DeFi liquidation guard on Base Sepolia)  
-**Alternative Single-Track Choice**: *Reactive Meets AI* (`$1,000`, if prioritizing the invariant-gated AI triage pipeline)  
+**Track**: Every Second Counts (Base Sepolia origin and destination, full loop latency measured)  
 **Deadline**: December 5, 2026, 20:00 UTC (2026-12-05T20:00Z)  
 **Repository**: https://github.com/manderson240/reactive-omni-agent  
 
@@ -34,7 +32,7 @@ Mike Anderson
 ### Links
 - GitHub: https://github.com/manderson240/reactive-omni-agent
 - Logo (`1024x1024`): https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_logo.png
-- Demo video (2m 0s, 120.44 s, under 3m limit): https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4
+- Demo video (2m 24s, 143.8 s, under 3m limit): https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4
 - Feedback report: https://github.com/manderson240/reactive-omni-agent/blob/main/docs/reactive_omni_feedback_report.md
 
 ### Contact
@@ -56,11 +54,11 @@ Lending risk monitoring across chains requires low-latency automated triggers wh
 1. **`OriginRiskEmitter.sol`**: Restricted by `onlyGuardian`, emits `CollateralRatioAlert(vaultId, owner, currentRatio, minRatio, recommendedAction)` on Base Sepolia (`0x70531feea78c72b49f9c7cc593c78cbff84ad40b`).
 2. **`ReactiveRiskSentinel.sol` (Reactive Omni `reactive-lib-omni`)**: Subscribes directly on `SYSTEM = 0x8888888888888888888888888888888888888888`. `react(LogRecord)` is guarded with `onlySystem` (replacing legacy `vmOnly`), checks `block.timestamp` per-vault cooldowns, increments `callbackNonce`, and calls `SYSTEM.requestCallbackV_1_0` encoding `executeDefensiveActionWithNonce(address,uint256,address,uint256,uint256)` (`0x18e89df53AD83eC26bB918a2c2357a648326d72b`).
 3. **`DestinationLiquidatorGuard.sol`**: Protected by `onlyServiceProvider`, `onlyCallbackSender` (validating the injected `ReactiveRiskSentinel` address), and `processedActionIds` duplicate-nonce rejection on Base Sepolia (`0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`).
-4. **Track 3 AI Triage Capability (`src/reactive_sentinel/model_triage.py`, `--live-ai`)**: Queries an OpenAI-compatible model (`deepseek-v4.1-flash:cloud`) to choose defensive action and rationale, then gates the output through deterministic `verify_risk_event()` so a wrong or unreachable model cannot suppress a required liquidation protection callback.
+4. **AI Triage Helper (`src/reactive_sentinel/model_triage.py`, `--live-ai`)**: Queries an OpenAI-compatible model (`deepseek-v4.1-flash:cloud`) to choose defensive action and rationale, then gates the output through deterministic `verify_risk_event()` so a wrong or unreachable model cannot suppress a required liquidation protection callback.
 5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys deterministically across Base Sepolia + Lasna, chunks `eth_getLogs` into 150-block windows (handling Base Sepolia's 200-block RPC limit on 200ms Flashblocks), and records end-to-end callback latency (`2.387 s` measured) to `docs/live_loop_evidence.json`.
 
 ### Track selection note
-Because DoraHacks `#2472` sets `is_multi_tracks_allowed: false`, only one track can be chosen on the submission form. I recommend submitting under **Every Second Counts** (`$2,000` 1st / `$250` runner-up) as the primary track while retaining the documented Track 3 AI triage pipeline (`model_triage.py` + `verify_risk_event()`), or selecting **Reactive Meets AI** (`$1,000`) as the alternative single-track choice.
+I am entering Every Second Counts. Both ends of the loop are on Base Sepolia and the full origin to callback loop is timed on chain at `2.387 s`. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
 
 ### Quickstart
 
@@ -70,12 +68,12 @@ cd reactive-omni-agent
 forge test -vv
 uv sync --extra dev && uv run pytest -q
 uv run sentinel
-# Live AI triage CLI (Ollama OpenAI-compatible server; invariant-gated)
+# Live AI triage CLI (Ollama OpenAI-compatible server, invariant-gated)
 REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 ```
 
 ### Built during the event
-The buildathon started 2026-11-05. The first commit is 2026-11-11 (`git log --reverse`), and all code is from the event window.
+The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --reverse`), and all code is from the event window.
 
 ### Verification
 
@@ -93,7 +91,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-11 (`git log --re
   - **Hop 3 (Destination `RebalanceExecuted` callback, block `66072721`, `2.387 s` total)**: `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`
 
 ### Answers for DoraHacks Submission Form Questions
-- **Deployed contracts & network**: Base Sepolia (`84532`): `OriginRiskEmitter` `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, `DestinationLiquidatorGuard` `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`; Reactive Lasna (`5318007`): `ReactiveRiskSentinel` `0x18e89df53AD83eC26bB918a2c2357a648326d72b`.
+- **Deployed contracts & network**: Base Sepolia (`84532`): `OriginRiskEmitter` `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, `DestinationLiquidatorGuard` `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`. Reactive Lasna (`5318007`): `ReactiveRiskSentinel` `0x18e89df53AD83eC26bB918a2c2357a648326d72b`.
 - **Full-loop tx hashes**: Origin `0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed` -> Reactive Lasna `0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4` -> Destination Callback `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`.
 - **Measured latency (Every Second Counts)**: `2.387 s` wall-clock (`origin_confirm_seconds: 0.142 s`) from `emitRiskAlert` on Base Sepolia (block `66072712`) to `RebalanceExecuted` callback landing on Base Sepolia (block `66072721`), measured with `scripts/measure_loop_latency.py` polling chunked 150-block `eth_getLogs` windows and committed in `docs/live_loop_evidence.json`.
 
