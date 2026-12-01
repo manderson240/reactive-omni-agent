@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity >=0.8.0;
+pragma solidity ^0.8.29;
 
 import "forge-std/Script.sol";
 import "../src/ReactiveRiskSentinel.sol";
@@ -14,9 +14,7 @@ contract DeployReactiveSentinel is Script {
 
         vm.startBroadcast(deployerPrivateKey);
 
-        // Deploy Sentinel on Reactive Network (Lasna Testnet)
-        // Note: Sentinel may require native gas token for subscriptions
-        ReactiveRiskSentinel sentinel = new ReactiveRiskSentinel{value: 0.05 ether}(
+        ReactiveRiskSentinel sentinel = new ReactiveRiskSentinel{value: 0.03 ether}(
             originChainId,
             originContract,
             destinationChainId,

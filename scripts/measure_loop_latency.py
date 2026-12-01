@@ -39,6 +39,7 @@ GUARD_ABI = [
     {
         "type": "event",
         "name": "RebalanceExecuted",
+        "anonymous": False,
         "inputs": [
             {"name": "vaultId", "type": "uint256", "indexed": True},
             {"name": "owner", "type": "address", "indexed": True},
@@ -104,17 +105,24 @@ def measure_live_loop(
     callback_event = None
     dest_tx_hash = None
     dest_block = None
+    cursor = dest_start_block
 
     while time.perf_counter() < deadline:
-        events = guard.events.RebalanceExecuted.get_logs(
-            from_block=dest_start_block,
-            to_block="latest",
-            argument_filters={"vaultId": vault_id},
-        )
-        if events:
-            callback_event = events[-1]
-            dest_tx_hash = callback_event["transactionHash"].hex()
-            dest_block = callback_event["blockNumber"]
+        latest_block = w3_dest.eth.block_number
+        while cursor <= latest_block:
+            chunk_end = min(cursor + 150, latest_block)
+            events = guard.events.RebalanceExecuted.get_logs(
+                from_block=cursor,
+                to_block=chunk_end,
+                argument_filters={"vaultId": vault_id},
+            )
+            if events:
+                callback_event = events[-1]
+                dest_tx_hash = callback_event["transactionHash"].hex()
+                dest_block = callback_event["blockNumber"]
+                break
+            cursor = chunk_end + 1
+        if dest_tx_hash is not None:
             break
         time.sleep(2.0)
 

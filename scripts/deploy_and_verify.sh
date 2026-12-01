@@ -31,23 +31,23 @@ fi
 
 LASNA_CHAIN="${REACTIVE_CHAIN_ID:-5318007}"
 FAUCET_CONTRACT="${REACTIVE_FAUCET_CONTRACT:-0x2afaFD298b23b62760711756088F75B7409f5967}"
-LASNA_SWAP_ETH="${LASNA_SWAP_ETH:-0.02ether}"
+LASNA_SWAP_ETH="${LASNA_SWAP_ETH:-0.00335ether}"
 LASNA_BAL="$(cast balance "$BURNER_ADDR" --rpc-url "$REACTIVE_LASNA_RPC_URL")"
-if python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) < 100000000000000000 else 1)" "$LASNA_BAL"; then
+if python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) < 440000000000000000 else 1)" "$LASNA_BAL"; then
   echo "Lasna balance low ($LASNA_BAL wei); requesting lREACT via Base Sepolia faucet ($FAUCET_CONTRACT) with value=$LASNA_SWAP_ETH..."
   cast send "$FAUCET_CONTRACT" "request(address)" "$BURNER_ADDR" \
     --value "$LASNA_SWAP_ETH" \
     --rpc-url "$ORIGIN_RPC_URL" \
     --private-key "$PRIVATE_KEY"
-  for _ in $(seq 1 12); do
+  for _ in $(seq 1 20); do
     LASNA_BAL="$(cast balance "$BURNER_ADDR" --rpc-url "$REACTIVE_LASNA_RPC_URL")"
-    if python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) >= 100000000000000000 else 1)" "$LASNA_BAL"; then
+    if python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) >= 440000000000000000 else 1)" "$LASNA_BAL"; then
       break
     fi
     sleep 3
   done
 fi
-if python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) < 60000000000000000 else 1)" "$LASNA_BAL"; then
+if python3 -c "import sys; sys.exit(0 if int(sys.argv[1]) < 400000000000000000 else 1)" "$LASNA_BAL"; then
   echo "ERROR: Lasna lREACT balance still insufficient ($LASNA_BAL wei)." >&2
   exit 1
 fi
@@ -78,61 +78,67 @@ p.chmod(0o600)
 PY
 }
 
-if [[ -n "${ORIGIN_CONTRACT:-}" && -n "${DESTINATION_CONTRACT:-}" ]] && \
-   [[ "$(cast code "$ORIGIN_CONTRACT" --rpc-url "$ORIGIN_RPC_URL")" != "0x" ]] && \
-   [[ "$(cast code "$DESTINATION_CONTRACT" --rpc-url "$DEST_RPC_URL")" != "0x" ]]; then
-  echo "[1/4] Reusing already-deployed Base Sepolia contracts:"
-  echo "ORIGIN_CONTRACT=$ORIGIN_CONTRACT"
-  echo "DESTINATION_CONTRACT=$DESTINATION_CONTRACT"
+echo "[1/4] Preparing Base Sepolia OriginRiskEmitter and predicting DestinationLiquidatorGuard address..."
+if [[ -n "${ORIGIN_CONTRACT:-}" && "$(cast code "$ORIGIN_CONTRACT" --rpc-url "$ORIGIN_RPC_URL")" != "0x" ]]; then
+  echo "Reusing ORIGIN_CONTRACT=$ORIGIN_CONTRACT"
 else
-  echo "[1/4] Deploying OriginRiskEmitter and DestinationLiquidatorGuard on chain $ORIGIN_CHAIN_ID..."
   forge script script/DeployOriginAndDestination.s.sol:DeployOriginAndDestination \
     --rpc-url "$ORIGIN_RPC_URL" \
     --broadcast
-
-  echo "[2/4] Extracting deployed contract addresses from Foundry broadcast artifact..."
-  eval "$(python3 - "broadcast/DeployOriginAndDestination.s.sol/${ORIGIN_CHAIN_ID}/run-latest.json" <<'PY'
-import json, sys
-from pathlib import Path
-data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-origin = dest = ""
-for tx in data.get("transactions", []):
-    if tx.get("contractName") == "OriginRiskEmitter" and tx.get("contractAddress"):
-        origin = tx["contractAddress"]
-    elif tx.get("contractName") == "DestinationLiquidatorGuard" and tx.get("contractAddress"):
-        dest = tx["contractAddress"]
-if not origin or not dest:
-    raise SystemExit("Failed to parse OriginRiskEmitter / DestinationLiquidatorGuard addresses from broadcast JSON")
-print(f"export ORIGIN_CONTRACT={origin}")
-print(f"export DESTINATION_CONTRACT={dest}")
-PY
-)"
+  ORIGIN_CONTRACT="$(python3 -c 'import json; d=json.load(open("broadcast/DeployOriginAndDestination.s.sol/84532/run-latest.json")); print(next(t["contractAddress"] for t in d["transactions"] if t.get("contractName")=="OriginRiskEmitter"))')"
   _update_env_var ORIGIN_CONTRACT "$ORIGIN_CONTRACT"
-  _update_env_var DESTINATION_CONTRACT "$DESTINATION_CONTRACT"
-  echo "ORIGIN_CONTRACT=$ORIGIN_CONTRACT"
-  echo "DESTINATION_CONTRACT=$DESTINATION_CONTRACT"
 fi
 
-echo "[3/4] Deploying ReactiveRiskSentinel on Reactive Lasna ($LASNA_CHAIN)..."
-forge script script/DeployReactiveSentinel.s.sol:DeployReactiveSentinel \
-  --rpc-url "$REACTIVE_LASNA_RPC_URL" \
-  --broadcast
+BASE_NONCE="$(cast nonce "$BURNER_ADDR" --rpc-url "$ORIGIN_RPC_URL")"
+PREDICTED_DEST="$(cast compute-address --nonce "$BASE_NONCE" "$BURNER_ADDR" | grep -oE '0x[0-9a-fA-F]{40}' | tail -n 1)"
+echo "Predicted Omni DestinationLiquidatorGuard at nonce $BASE_NONCE: $PREDICTED_DEST"
 
-eval "$(python3 - "broadcast/DeployReactiveSentinel.s.sol/${LASNA_CHAIN}/run-latest.json" <<'PY'
+echo "[2/4] Deploying Omni ReactiveRiskSentinel on Reactive Lasna ($LASNA_CHAIN)..."
+DESTINATION_CONTRACT="$PREDICTED_DEST" forge script script/DeployReactiveSentinel.s.sol:DeployReactiveSentinel \
+  --rpc-url "$REACTIVE_LASNA_RPC_URL" \
+  --broadcast \
+  --legacy \
+  --with-gas-price 105gwei
+
+REACTIVE_CONTRACT="$(python3 - "broadcast/DeployReactiveSentinel.s.sol/${LASNA_CHAIN}/run-latest.json" <<'PY'
 import json, sys
 from pathlib import Path
 data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-reactive = ""
 for tx in data.get("transactions", []):
     if tx.get("contractName") == "ReactiveRiskSentinel" and tx.get("contractAddress"):
-        reactive = tx["contractAddress"]
-if not reactive:
+        print(tx["contractAddress"])
+        break
+else:
     raise SystemExit("Failed to parse ReactiveRiskSentinel address from broadcast JSON")
-print(f"export REACTIVE_CONTRACT={reactive}")
 PY
 )"
 _update_env_var REACTIVE_CONTRACT "$REACTIVE_CONTRACT"
 echo "REACTIVE_CONTRACT=$REACTIVE_CONTRACT"
 
+echo "[3/4] Deploying Omni DestinationLiquidatorGuard on Base Sepolia and seeding 0x8888... reserves..."
+REACTIVE_CONTRACT="$REACTIVE_CONTRACT" forge script script/DeployDestinationGuard.s.sol:DeployDestinationGuard \
+  --rpc-url "$ORIGIN_RPC_URL" \
+  --broadcast
+
+DESTINATION_CONTRACT="$(python3 - "broadcast/DeployDestinationGuard.s.sol/${ORIGIN_CHAIN_ID}/run-latest.json" <<'PY'
+import json, sys
+from pathlib import Path
+data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+for tx in data.get("transactions", []):
+    if tx.get("contractName") == "DestinationLiquidatorGuard" and tx.get("contractAddress"):
+        print(tx["contractAddress"])
+        break
+else:
+    raise SystemExit("Failed to parse DestinationLiquidatorGuard address from broadcast JSON")
+PY
+)"
+_update_env_var DESTINATION_CONTRACT "$DESTINATION_CONTRACT"
+echo "DESTINATION_CONTRACT=$DESTINATION_CONTRACT"
+
+cast send 0x8888888888888888888888888888888888888888 "depositTo(address)" "$REACTIVE_CONTRACT" \
+  --value 0.02ether --rpc-url "$REACTIVE_LASNA_RPC_URL" --private-key "$PRIVATE_KEY" --legacy --gas-price 105gwei
+sleep 3
+
 echo "[4/4] Emitting risk alert and measuring full cross-chain callback latency..."
-uv run python scripts/measure_loop_latency.py
+ORIGIN_CONTRACT="$ORIGIN_CONTRACT" DESTINATION_CONTRACT="$DESTINATION_CONTRACT" REACTIVE_CONTRACT="$REACTIVE_CONTRACT" \
+  uv run python scripts/measure_loop_latency.py --timeout-seconds 90

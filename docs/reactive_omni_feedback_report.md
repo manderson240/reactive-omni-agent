@@ -3,7 +3,7 @@
 
 **Hackathon**: [Reactive Omni Buildathon (DoraHacks)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail)  
 **Project**: Reactive Omni Sentinel  
-**Library used**: `reactive-lib` (git submodule in `lib/reactive-lib`), Foundry `forge 1.9.0`  
+**Library used**: `reactive-lib-omni` (`lib/reactive-lib-omni`, migrated from legacy `reactive-lib` after live Lasna debugging), Foundry `forge 1.9.0`  
 **Author**: Mike Anderson (`github.com/manderson240`), solo builder  
 **Repository**: https://github.com/manderson240/reactive-omni-agent  
 
@@ -11,9 +11,7 @@
 
 ## 1. Summary
 
-I built three contracts on `reactive-lib`: an origin contract that emits `CollateralRatioAlert`, a reactive contract (`ReactiveRiskSentinel`) that subscribes to it and emits a `Callback` when `currentRatio < minRatio`, and a destination guard (`DestinationLiquidatorGuard`) that receives the callback. A small Python package runs the same threshold check off-chain and signs a receipt.
-
-All the testing behind this report is local, in Foundry. No deployment to Base Sepolia or Lasna is recorded in this repo, so this report covers writing and testing the contracts, not running them on the network.
+I built three contracts: an origin contract on Base Sepolia (`OriginRiskEmitter`, `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`), a Reactive Omni contract on Lasna (`ReactiveRiskSentinel`, `0x18e89df53AD83eC26bB918a2c2357a648326d72b`), and a destination guard on Base Sepolia (`DestinationLiquidatorGuard`, `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`). Initially I submoduled legacy `reactive-lib` and deployed `0x683f503060578716023d4fd44f82616434c6fc4a` on Lasna; live Reactscan trace inspection proved Reactive Omni's `0x8888...` dispatcher rejected `react()` with `"VM only"`. Migrating to `reactive-lib-omni` (`onlySystem`, `SYSTEM.subscribe`, `SYSTEM.requestCallbackV_1_0`, and `AbstractCallback` `_CALLBACK_SENDER`) resolved it and completed live 3-hop callbacks in `2.387 s` (documented in `docs/live_loop_evidence.json`).
 
 ---
 
@@ -55,6 +53,14 @@ All the testing behind this report is local, in Foundry. No deployment to Base S
 
 ---
 
-## 5. Status
+## 5. Status & Live Omni Migration Lessons
 
-The contracts compile and 14 of 14 Foundry tests pass locally (4.07 ms wall time, 6.34 ms CPU time on my machine), along with 9 of 9 Python tests (0.03 s) and live `--live-ai` triage (`deepseek-v4.1-flash:cloud`, 10963.13 ms). Since writing sections 3A and 3B above, I moved `executeDefensiveActionWithNonce` onto the live `ReactiveRiskSentinel` callback path with monotonic `callbackNonce`, added `block.timestamp` per-vault cooldowns, restricted `emitRiskAlert` with `onlyGuardian`, moved `setVmForTesting` out of `src/` into a test-only subclass, and added an end-to-end payload injection + replay test plus turnkey deploy and latency-measurement scripts ready for Lasna/Base Sepolia broadcast once funded.
+The contracts run on `reactive-lib-omni` with **16 of 16 Foundry Omni tests passing** (256 fuzz runs) and **12 of 12 Python tests passing**. Live Base Sepolia (`84532`) <-> Reactive Lasna (`5318007`) verification succeeded (`vault_id: 36410`):
+- Origin Base Sepolia tx: `0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed` (`block 66072712`, `0.142 s`)
+- Lasna Omni `SYSTEM.trigger` tx: `0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4`
+- Destination Base Sepolia callback tx: `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9` (`block 66072721`, `2.387 s` total wall-clock loop).
+
+Three concrete findings from shipping live on Omni:
+1. **`reactive-lib` vs `reactive-lib-omni` visibility**: Standard Foundry demos still reference legacy `reactive-lib` (`0x...fffFfF` + `vmOnly`). On Reactive Omni Lasna (`0x8888...`), legacy `vmOnly` reverts inside `trigger()` with `"VM only"` (`0x683f5030...`, tx `0xad5a7f97f32c15d8fee3f7f37549b3d2506915b31d99caf4e4eca5de0474e5e9`). Highlighting `reactive-lib-omni` prominently on `dev.reactive.network` saves builders this deploy loop.
+2. **Base Sepolia `eth_getLogs` 200-block limit**: At Base Sepolia's 200ms Flashblock cadence (~5 blocks/sec), polling `eth_getLogs` from a fixed block to `"latest"` exceeds the 200-block RPC window (`HTTP 413`) after 40s, so listeners must chunk queries in 150-block slices.
+3. **Reserves vs Contract Balance**: Even on Omni, funding `SYSTEM.depositTo(sentinel)` explicitly alongside `{value: ...}` ensures `debt == 0` and avoids silent subscription pauses.

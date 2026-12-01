@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-pragma solidity >=0.8.0;
+pragma solidity ^0.8.29;
 
-import "reactive-lib/abstract-base/AbstractReactive.sol";
-import "reactive-lib/interfaces/IReactive.sol";
+import { AbstractReactive } from "reactive-lib-omni/base/AbstractReactive.sol";
+import { ISystemContract } from "reactive-lib-omni/interfaces/ISystemContract.sol";
 
-/// @title ReactiveRiskSentinel - Autonomous Reactive Contract on Reactive Omni (Lasna).
-/// @notice Subscribes to origin chain risk alerts, checks safety invariants, and triggers nonce-protected callbacks.
+/// @title ReactiveRiskSentinel - Autonomous Reactive Omni Contract on Lasna (CometBFT).
+/// @notice Subscribes to origin chain risk alerts via SYSTEM (0x8888...), checks safety invariants,
+///         and requests nonce-protected cross-chain callbacks via requestCallbackV_1_0.
 contract ReactiveRiskSentinel is AbstractReactive {
     uint64 public constant CALLBACK_GAS_LIMIT = 250000;
 
@@ -42,31 +43,27 @@ contract ReactiveRiskSentinel is AbstractReactive {
         destinationChainId = _destinationChainId;
         destinationContract = _destinationContract;
 
-        if (!vm) {
-            // Subscribe on the Reactive Network top level
-            service.subscribe(
-                _originChainId,
-                _originContract,
-                uint256(ALERT_TOPIC_0),
-                REACTIVE_IGNORE,
-                REACTIVE_IGNORE,
-                REACTIVE_IGNORE
-            );
-        }
+        SYSTEM.subscribe(
+            _originChainId,
+            _originContract,
+            uint256(ALERT_TOPIC_0),
+            REACTIVE_IGNORE,
+            REACTIVE_IGNORE,
+            REACTIVE_IGNORE
+        );
     }
 
-    /// @notice Process an incoming log record from the origin chain.
-    /// @dev Invoked by the ReactVM runtime only. Uses timestamp cooldown and monotonic nonces.
-    function react(LogRecord calldata log) external vmOnly {
-        if (log.topic_0 != uint256(ALERT_TOPIC_0)) {
+    /// @notice Process an incoming log record dispatched by Reactive Omni SYSTEM (0x8888...).
+    function react(LogRecord calldata log) external onlySystem {
+        if (log.topic0 != uint256(ALERT_TOPIC_0)) {
             return;
         }
 
         alertsProcessed++;
 
-        // topic_1: indexed vaultId, topic_2: indexed owner
-        uint256 vaultId = log.topic_1;
-        address owner = address(uint160(log.topic_2));
+        // topic1: indexed vaultId, topic2: indexed owner
+        uint256 vaultId = log.topic1;
+        address owner = address(uint160(log.topic2));
 
         // data contains non-indexed parameters: currentRatio, minRatio, recommendedAction
         (uint256 currentRatio, uint256 minRatio, uint256 recommendedAction) =
@@ -86,7 +83,7 @@ contract ReactiveRiskSentinel is AbstractReactive {
             uint256 nonce = ++callbackNonce;
             callbacksTriggered++;
 
-            // First address slot is reserved for RVM ID injection by the relayer
+            // First address slot is reserved for injection of this Reactive contract address by Callback Proxy
             bytes memory payload = abi.encodeWithSignature(
                 "executeDefensiveActionWithNonce(address,uint256,address,uint256,uint256)",
                 address(0),
@@ -96,13 +93,20 @@ contract ReactiveRiskSentinel is AbstractReactive {
                 nonce
             );
 
-            emit Callback(
-                destinationChainId,
-                destinationContract,
-                CALLBACK_GAS_LIMIT,
-                payload
+            SYSTEM.requestCallbackV_1_0(
+                ISystemContract.CallbackConfiguration_V_1_0({
+                    chainId: destinationChainId,
+                    recipient: destinationContract,
+                    gasLimit: CALLBACK_GAS_LIMIT,
+                    payload: payload
+                })
             );
         }
+    }
+
+    /// @notice Settle any accumulated execution debt against SYSTEM from contract balance.
+    function coverDebt() external {
+        _coverDebt();
     }
 
     /// @notice Configure per-vault cooldown window in seconds (timestamp-based for fast L2 origin chains).

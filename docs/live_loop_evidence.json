@@ -1,0 +1,25 @@
+{
+  "timestamp_utc": "2026-12-01T14:46:53.334628+00:00",
+  "origin_chain_id": 84532,
+  "reactive_chain_id": 5318007,
+  "destination_chain_id": 84532,
+  "origin_contract": "0x70531FEeA78c72B49f9C7CC593c78cbff84AD40b",
+  "reactive_contract": "0x18e89df53AD83eC26bB918a2c2357a648326d72b",
+  "destination_contract": "0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90",
+  "vault_id": 36410,
+  "reactive_deploy_tx_hash": "0x032ce83680fff037ad1ea208e20b7b1e0ecf13359830a97876f61880c47bfb11",
+  "destination_deploy_tx_hash": "0x436f03549ecb9d5eacd20858c14e2debcb4200d00030d0740a4c617ed94f54ec",
+  "origin_tx_hash": "0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed",
+  "origin_block": 66072712,
+  "origin_confirm_seconds": 0.142,
+  "reactive_trigger_tx_hash": "0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4",
+  "destination_tx_hash": "0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9",
+  "destination_block": 66072721,
+  "full_loop_latency_seconds": 2.387,
+  "callback_observed": true,
+  "prior_run_hashes": {
+    "reactive_trigger_tx_hash": "0x4a93ad5a5c9fca76fc25bf5aa76c5aa71c5595aa9776335c9ce4868d928de27f",
+    "destination_tx_hash": "0xf5954b572f4154e429acee282cc1da0a03750650c6b82eba713d461412da4e73",
+    "destination_block": 66072443
+  }
+}

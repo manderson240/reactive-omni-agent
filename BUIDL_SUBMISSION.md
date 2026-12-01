@@ -53,11 +53,11 @@ Mike Anderson
 Lending risk monitoring across chains requires low-latency automated triggers when collateral ratios drop below threshold, paired with strict replay protection and deterministic safety checks if an AI agent is used to classify remediation actions.
 
 ### How it works
-1. **`OriginRiskEmitter.sol`**: Restricted by `onlyGuardian`, emits `CollateralRatioAlert(vaultId, owner, currentRatio, minRatio, recommendedAction)`.
-2. **`ReactiveRiskSentinel.sol`**: Subscribes to origin alerts via `AbstractReactive`. When `currentRatio < minRatio`, it checks a `block.timestamp` per-vault cooldown, increments `callbackNonce`, and emits a `Callback` encoding `executeDefensiveActionWithNonce(address,uint256,address,uint256,uint256)` with `address(0)` reserved for RVM ID injection.
-3. **`DestinationLiquidatorGuard.sol`**: Protected by `authorizedSenderOnly`, `rvmIdOnly(_rvmId)`, and `processedActionIds` duplicate-nonce rejection.
+1. **`OriginRiskEmitter.sol`**: Restricted by `onlyGuardian`, emits `CollateralRatioAlert(vaultId, owner, currentRatio, minRatio, recommendedAction)` on Base Sepolia (`0x70531feea78c72b49f9c7cc593c78cbff84ad40b`).
+2. **`ReactiveRiskSentinel.sol` (Reactive Omni `reactive-lib-omni`)**: Subscribes directly on `SYSTEM = 0x8888888888888888888888888888888888888888`. `react(LogRecord)` is guarded with `onlySystem` (replacing legacy `vmOnly`), checks `block.timestamp` per-vault cooldowns, increments `callbackNonce`, and calls `SYSTEM.requestCallbackV_1_0` encoding `executeDefensiveActionWithNonce(address,uint256,address,uint256,uint256)` (`0x18e89df53AD83eC26bB918a2c2357a648326d72b`).
+3. **`DestinationLiquidatorGuard.sol`**: Protected by `onlyServiceProvider`, `onlyCallbackSender` (validating the injected `ReactiveRiskSentinel` address), and `processedActionIds` duplicate-nonce rejection on Base Sepolia (`0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`).
 4. **Track 3 AI Triage Capability (`src/reactive_sentinel/model_triage.py`, `--live-ai`)**: Queries an OpenAI-compatible model (`deepseek-v4.1-flash:cloud`) to choose defensive action and rationale, then gates the output through deterministic `verify_risk_event()` so a wrong or unreachable model cannot suppress a required liquidation protection callback.
-5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys origin/destination and Reactive contracts and polls destination logs to record measured wall-clock callback latency to `docs/live_loop_evidence.json`.
+5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys deterministically across Base Sepolia + Lasna, chunks `eth_getLogs` into 150-block windows (handling Base Sepolia's 200-block RPC limit on 200ms Flashblocks), and records end-to-end callback latency (`2.387 s` measured) to `docs/live_loop_evidence.json`.
 
 ### Track selection note
 Because DoraHacks `#2472` sets `is_multi_tracks_allowed: false`, only one track can be chosen on the submission form. I recommend submitting under **Every Second Counts** (`$2,000` 1st / `$250` runner-up) as the primary track while retaining the documented Track 3 AI triage pipeline (`model_triage.py` + `verify_risk_event()`), or selecting **Reactive Meets AI** (`$1,000`) as the alternative single-track choice.
@@ -81,20 +81,27 @@ The buildathon started 2026-11-05. The first commit is 2026-11-11 (`git log --re
 
 ![Reactive Omni Sentinel Verification Output](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/verification_screenshot.png)
 
-- `forge test -vv`: **14 Foundry tests passed** (256 fuzz runs, relayer payload injection and replay rejection on `DestinationLiquidatorGuard`, `onlyGuardian` and `onlyDeployer` access control, `vm.warp` timestamp cooldowns).
-- `uv run pytest -q`: **12 passed** (invariant checks, mocked live AI triage overrides, offline fallback, and a check that the addresses below match the committed Foundry receipt).
+- `forge test -vv`: **16 Foundry Omni tests passed** (256 fuzz runs, mock `0x8888...` `SYSTEM` dispatch + `onlySystem` revert, `requestCallbackV_1_0` payload injection and replay rejection on `DestinationLiquidatorGuard`, `onlyGuardian` access control, and `vm.warp` timestamp cooldowns).
+- `uv run pytest -q`: **12 passed** (invariant checks, mocked live AI triage overrides, offline fallback, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`).
 - `REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai`: real model triage completed end to end in `10963.13 ms` (`action=2 (SupplyCollateral)`, `used=True`, `overridden=False`).
-- Deployed on Base Sepolia (84532), block 63712821, both receipts status `0x1`. Record: `broadcast/DeployOriginAndDestination.s.sol/84532/run-latest.json`.
-  - `OriginRiskEmitter` `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, tx `0x6122ab84c983b760b4a639392c8398baa803570cc95c00d18cb80a271e4ed434`
-  - `DestinationLiquidatorGuard` `0xcb5f879b266c8ad4b6cbc79608801d4249554d97`, tx `0x01da6c566e036598ccb4b2b97d4f2226f0cf4899964813493e9e002803457e81`
+- Live Reactive Omni Deployment + Verified 3-Hop Loop (`2.387 s` full loop, `vault_id: 36410`, `docs/live_loop_evidence.json`):
+  - `OriginRiskEmitter` (Base Sepolia `84532`): `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, deploy tx `0x6122ab84c983b760b4a639392c8398baa803570cc95c00d18cb80a271e4ed434`
+  - `ReactiveRiskSentinel` (Reactive Lasna `5318007`): `0x18e89df53AD83eC26bB918a2c2357a648326d72b`, deploy tx `0x032ce83680fff037ad1ea208e20b7b1e0ecf13359830a97876f61880c47bfb11`
+  - `DestinationLiquidatorGuard` (Base Sepolia `84532`): `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`, deploy tx `0x436f03549ecb9d5eacd20858c14e2debcb4200d00030d0740a4c617ed94f54ec`
+  - **Hop 1 (Origin `emitRiskAlert`, block `66072712`, `0.142 s`)**: `0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed`
+  - **Hop 2 (Lasna Omni `SYSTEM.trigger` -> `requestCallbackV_1_0`)**: `0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4`
+  - **Hop 3 (Destination `RebalanceExecuted` callback, block `66072721`, `2.387 s` total)**: `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`
+
+### Answers for DoraHacks Submission Form Questions
+- **Deployed contracts & network**: Base Sepolia (`84532`): `OriginRiskEmitter` `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, `DestinationLiquidatorGuard` `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`; Reactive Lasna (`5318007`): `ReactiveRiskSentinel` `0x18e89df53AD83eC26bB918a2c2357a648326d72b`.
+- **Full-loop tx hashes**: Origin `0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed` -> Reactive Lasna `0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4` -> Destination Callback `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`.
+- **Measured latency (Every Second Counts)**: `2.387 s` wall-clock (`origin_confirm_seconds: 0.142 s`) from `emitRiskAlert` on Base Sepolia (block `66072712`) to `RebalanceExecuted` callback landing on Base Sepolia (block `66072721`), measured with `scripts/measure_loop_latency.py` polling chunked 150-block `eth_getLogs` windows and committed in `docs/live_loop_evidence.json`.
 
 ### Limits
-- `ReactiveRiskSentinel` is not deployed on Reactive Lasna yet, so there is no origin to callback transaction hash and no measured on chain latency.
-- Cooldowns are tested with `vm.warp`, not on a live chain.
-- `executeDefensiveAction` has no replay check. It is gated by `authorizedSenderOnly` and `rvmIdOnly`, and the reactive contract only emits the nonce version.
-- The HMAC receipt is signed off chain and is not an on-chain proof.
+- Cooldowns are tested with `vm.warp`, not burst-tested on live Lasna blocks.
+- `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, and `ReactiveRiskSentinel` only emits the nonce path.
+- The HMAC receipt is signed off-chain and is not an on-chain proof.
 
 ### Future roadmap
-1. **Live Testnet Broadcast & Telemetry**: Fund the burner key, run `scripts/deploy_and_verify.sh` for Reactive Lasna, and publish relayer tx hashes and measured callback latency in `docs/live_loop_evidence.json`.
-2. **Unichain Sepolia Hook Integration**: Connect `DestinationLiquidatorGuard` callbacks to a Unichain Sepolia hook so cross-chain collateral alerts can trigger atomic liquidity rebalancing or swap-pause guards.
-3. **Multi-Vault Circuit-Breaker Telemetry**: Aggregate per-vault cooldown hits, replay rejection counters, and signed HMAC attestation receipts into an alerting feed for protocol operators.
+1. **Unichain Sepolia Hook Integration**: Connect `DestinationLiquidatorGuard` callbacks to a Unichain Sepolia hook so cross-chain collateral alerts can trigger atomic liquidity rebalancing or swap-pause guards.
+2. **Multi-Vault Circuit-Breaker Telemetry**: Aggregate per-vault cooldown hits, replay rejection counters, and signed HMAC attestation receipts into an alerting feed for protocol operators.

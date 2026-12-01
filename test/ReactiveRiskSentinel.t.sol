@@ -1,52 +1,92 @@
 // SPDX-License-Identifier: MIT
-pragma solidity >=0.8.0;
+pragma solidity ^0.8.29;
 
 import "forge-std/Test.sol";
 import "../src/OriginRiskEmitter.sol";
 import "../src/ReactiveRiskSentinel.sol";
 import "../src/DestinationLiquidatorGuard.sol";
+import { AbstractPayer } from "reactive-lib-omni/base/AbstractPayer.sol";
+import { AbstractCallback } from "reactive-lib-omni/base/AbstractCallback.sol";
+import { ISystemContract } from "reactive-lib-omni/interfaces/ISystemContract.sol";
+import { IReactive } from "reactive-lib-omni/interfaces/IReactive.sol";
 
-/// @dev Test-only subclass. Lets tests flip the inherited `vm` flag. It is not part of src/.
-contract SentinelHarness is ReactiveRiskSentinel {
-    constructor(uint256 a, address b, uint256 c, address d) ReactiveRiskSentinel(a, b, c, d) {}
+contract MockSystemContract is ISystemContract {
+    event MockSubscribed(
+        uint256 chainId,
+        address contractAddress,
+        uint256 topic0,
+        uint256 topic1,
+        uint256 topic2,
+        uint256 topic3
+    );
+    event MockCallbackRequested(uint256 chainId, address recipient, uint64 gasLimit, bytes payload);
 
-    function setVmForTesting(bool _vm) external {
-        require(msg.sender == deployer, "Only deployer");
-        vm = _vm;
+    uint256 public subscriptionCount;
+    ISystemContract.CallbackConfiguration_V_1_0 public lastCallback;
+
+    receive() external payable {}
+
+    function debt(address) external pure returns (uint256) {
+        return 0;
+    }
+
+    function subscribe(
+        uint256 chainId_,
+        address contract_,
+        uint256 topic0_,
+        uint256 topic1_,
+        uint256 topic2_,
+        uint256 topic3_
+    ) external {
+        subscriptionCount++;
+        emit MockSubscribed(chainId_, contract_, topic0_, topic1_, topic2_, topic3_);
+    }
+
+    function unsubscribe(uint256, address, uint256, uint256, uint256, uint256) external {}
+
+    function requestCallback(CallbackVersion, bytes memory) external {}
+
+    function requestCallbackV_1_0(CallbackConfiguration_V_1_0 memory config_) external {
+        lastCallback = config_;
+        emit MockCallbackRequested(config_.chainId, config_.recipient, config_.gasLimit, config_.payload);
+    }
+
+    function dispatchReact(address payable sentinel, IReactive.LogRecord calldata log_) external {
+        IReactive(sentinel).react(log_);
     }
 }
 
 contract ReactiveRiskSentinelTest is Test {
-    OriginRiskEmitter public originEmitter;
-    SentinelHarness public sentinel;
-    DestinationLiquidatorGuard public guard;
-
-    address public constant CALLBACK_RELAYER = address(0xCAFE);
-    address public constant RVM_ID = address(0xA11CE);
+    address public constant SYSTEM_ADDR = 0x8888888888888888888888888888888888888888;
+    address public constant CALLBACK_PROXY = address(0xCAFE);
     address public constant VAULT_OWNER = address(0xBEEF);
-    uint256 public constant ORIGIN_CHAIN_ID = 1001;
-    uint256 public constant DEST_CHAIN_ID = 1001;
+    uint256 public constant ORIGIN_CHAIN_ID = 84532;
+    uint256 public constant DEST_CHAIN_ID = 84532;
 
-    event Callback(
-        uint256 indexed chain_id,
-        address indexed _contract,
-        uint64 indexed gas_limit,
-        bytes payload
-    );
+    OriginRiskEmitter public originEmitter;
+    ReactiveRiskSentinel public sentinel;
+    DestinationLiquidatorGuard public guard;
+    MockSystemContract public mockSystem;
 
     function setUp() public {
+        MockSystemContract impl = new MockSystemContract();
+        vm.etch(SYSTEM_ADDR, address(impl).code);
+        mockSystem = MockSystemContract(payable(SYSTEM_ADDR));
+
         originEmitter = new OriginRiskEmitter();
 
-        vm.prank(RVM_ID);
-        guard = new DestinationLiquidatorGuard(CALLBACK_RELAYER);
+        uint64 currentNonce = vm.getNonce(address(this));
+        address predictedGuard = vm.computeCreateAddress(address(this), currentNonce + 1);
 
-        sentinel = new SentinelHarness(
+        sentinel = new ReactiveRiskSentinel(
             ORIGIN_CHAIN_ID,
             address(originEmitter),
             DEST_CHAIN_ID,
-            address(guard)
+            predictedGuard
         );
-        sentinel.setVmForTesting(true);
+
+        guard = new DestinationLiquidatorGuard(CALLBACK_PROXY, address(sentinel));
+        assertEq(address(guard), predictedGuard);
     }
 
     function _makeAlertRecord(
@@ -56,57 +96,56 @@ contract ReactiveRiskSentinelTest is Test {
         uint256 actionCode
     ) internal view returns (IReactive.LogRecord memory) {
         return IReactive.LogRecord({
-            chain_id: ORIGIN_CHAIN_ID,
-            _contract: address(originEmitter),
-            topic_0: uint256(sentinel.ALERT_TOPIC_0()),
-            topic_1: vaultId,
-            topic_2: uint256(uint160(VAULT_OWNER)),
-            topic_3: 0,
+            chainId: ORIGIN_CHAIN_ID,
+            contractAddress: address(originEmitter),
+            topic0: uint256(sentinel.ALERT_TOPIC_0()),
+            topic1: vaultId,
+            topic2: uint256(uint160(VAULT_OWNER)),
+            topic3: 0,
             data: abi.encode(currentRatio, minRatio, actionCode),
-            block_number: 1000,
-            op_code: 0,
-            block_hash: 0,
-            tx_hash: 0,
-            log_index: 0
+            blockNumber: 1000,
+            opCode: 0,
+            blockHash: 0,
+            txHash: 0,
+            logIndex: 0
         });
+    }
+
+    function test_constructor_subscribes_on_omni_system() public view {
+        assertEq(mockSystem.subscriptionCount(), 1);
     }
 
     function test_react_triggers_callback_when_ratio_under_threshold() public {
         uint256 vaultId = 101;
-        uint256 currentRatio = 11000;
-        uint256 minRatio = 12500;
         uint256 actionCode = 1;
+        IReactive.LogRecord memory record = _makeAlertRecord(vaultId, 11000, 12500, actionCode);
 
-        IReactive.LogRecord memory record = _makeAlertRecord(vaultId, currentRatio, minRatio, actionCode);
-
-        bytes memory expectedPayload = abi.encodeWithSignature(
-            "executeDefensiveActionWithNonce(address,uint256,address,uint256,uint256)",
-            address(0),
-            vaultId,
-            VAULT_OWNER,
-            actionCode,
-            uint256(1)
-        );
-
-        vm.expectEmit(true, true, true, true);
-        emit Callback(
-            DEST_CHAIN_ID,
-            address(guard),
-            sentinel.CALLBACK_GAS_LIMIT(),
-            expectedPayload
-        );
-
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
 
         assertEq(sentinel.alertsProcessed(), 1);
         assertEq(sentinel.callbacksTriggered(), 1);
         assertEq(sentinel.callbackNonce(), 1);
+
+        (uint256 cid, address recipient, uint64 gl, bytes memory payload) = mockSystem.lastCallback();
+        assertEq(cid, DEST_CHAIN_ID);
+        assertEq(recipient, address(guard));
+        assertEq(gl, sentinel.CALLBACK_GAS_LIMIT());
+        assertEq(
+            payload,
+            abi.encodeWithSignature(
+                "executeDefensiveActionWithNonce(address,uint256,address,uint256,uint256)",
+                address(0),
+                vaultId,
+                VAULT_OWNER,
+                actionCode,
+                uint256(1)
+            )
+        );
     }
 
     function test_react_ignores_safe_ratio() public {
         IReactive.LogRecord memory record = _makeAlertRecord(102, 15000, 12500, 1);
-
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
 
         assertEq(sentinel.alertsProcessed(), 1);
         assertEq(sentinel.callbacksTriggered(), 0);
@@ -114,26 +153,34 @@ contract ReactiveRiskSentinelTest is Test {
     }
 
     function test_react_ignores_unrelated_event_topics() public {
-        bytes32 dummyTopic = keccak256("DummyEvent(uint256)");
         IReactive.LogRecord memory record = IReactive.LogRecord({
-            chain_id: ORIGIN_CHAIN_ID,
-            _contract: address(originEmitter),
-            topic_0: uint256(dummyTopic),
-            topic_1: 0,
-            topic_2: 0,
-            topic_3: 0,
+            chainId: ORIGIN_CHAIN_ID,
+            contractAddress: address(originEmitter),
+            topic0: uint256(keccak256("DummyEvent(uint256)")),
+            topic1: 0,
+            topic2: 0,
+            topic3: 0,
             data: "",
-            block_number: 1002,
-            op_code: 0,
-            block_hash: 0,
-            tx_hash: 0,
-            log_index: 0
+            blockNumber: 1002,
+            opCode: 0,
+            blockHash: 0,
+            txHash: 0,
+            logIndex: 0
         });
 
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
 
         assertEq(sentinel.alertsProcessed(), 0);
         assertEq(sentinel.callbacksTriggered(), 0);
+    }
+
+    function test_react_rejects_non_system_caller() public {
+        IReactive.LogRecord memory record = _makeAlertRecord(101, 11000, 12500, 1);
+        vm.prank(address(0xBAD));
+        vm.expectRevert(
+            abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(0xBAD), SYSTEM_ADDR)
+        );
+        sentinel.react(record);
     }
 
     function test_origin_emitter_rejects_non_guardian() public {
@@ -142,11 +189,7 @@ contract ReactiveRiskSentinelTest is Test {
         originEmitter.emitRiskAlert(101, VAULT_OWNER, 11000, 12500, 1);
     }
 
-    function test_reactive_sentinel_rejects_non_deployer_set_vm() public {
-        vm.prank(address(0xBAD));
-        vm.expectRevert("Only deployer");
-        sentinel.setVmForTesting(false);
-
+    function test_reactive_sentinel_rejects_non_deployer_cooldown() public {
         vm.prank(address(0xBAD));
         vm.expectRevert("Only deployer");
         sentinel.setCooldownSeconds(30);
@@ -154,8 +197,8 @@ contract ReactiveRiskSentinelTest is Test {
 
     function test_reactive_sentinel_increments_callback_nonce() public {
         IReactive.LogRecord memory record = _makeAlertRecord(101, 11000, 12500, 1);
-        sentinel.react(record);
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
 
         assertEq(sentinel.callbackNonce(), 2);
         assertEq(sentinel.callbacksTriggered(), 2);
@@ -166,97 +209,89 @@ contract ReactiveRiskSentinelTest is Test {
         sentinel.setCooldownSeconds(60);
 
         IReactive.LogRecord memory record = _makeAlertRecord(101, 11000, 12500, 1);
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
         assertEq(sentinel.callbacksTriggered(), 1);
 
-        // Within 60s window: alert is counted but callback is suppressed
         vm.warp(1_700_000_030);
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
         assertEq(sentinel.alertsProcessed(), 2);
         assertEq(sentinel.callbacksTriggered(), 1);
 
-        // After 60s window expires: callback fires with incremented nonce
         vm.warp(1_700_000_060);
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
         assertEq(sentinel.callbacksTriggered(), 2);
         assertEq(sentinel.callbackNonce(), 2);
     }
 
     function test_end_to_end_reactive_payload_executes_and_blocks_replay_on_guard() public {
-        uint256 vaultId = 303;
-        uint256 actionCode = 2;
-        IReactive.LogRecord memory record = _makeAlertRecord(vaultId, 10800, 12500, actionCode);
+        IReactive.LogRecord memory record = _makeAlertRecord(303, 10800, 12500, 2);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
 
-        vm.recordLogs();
-        sentinel.react(record);
-        Vm.Log[] memory entries = vm.getRecordedLogs();
-
-        bytes memory rawPayload;
-        for (uint256 i = 0; i < entries.length; i++) {
-            if (entries[i].topics[0] == keccak256("Callback(uint256,address,uint64,bytes)")) {
-                rawPayload = abi.decode(entries[i].data, (bytes));
-            }
-        }
+        (,,, bytes memory rawPayload) = mockSystem.lastCallback();
         assertTrue(rawPayload.length > 0);
 
-        // Simulate Reactive relayer injecting RVM_ID into the first address slot
+        // Omni Callback Proxy injects the sending Reactive contract address in the first address slot
         bytes memory relayerPayload = rawPayload;
-        address rvmAddr = RVM_ID;
+        address reactiveAddr = address(sentinel);
         assembly {
-            // Skip 32-byte length + 4-byte selector; address word starts at offset 36
-            mstore(add(relayerPayload, 36), rvmAddr)
+            mstore(add(relayerPayload, 36), reactiveAddr)
         }
 
-        vm.prank(CALLBACK_RELAYER);
+        vm.prank(CALLBACK_PROXY);
         (bool ok1,) = address(guard).call(relayerPayload);
         assertTrue(ok1);
         assertEq(guard.totalRebalances(), 1);
 
-        // Replaying the exact relayer payload must revert due to nonce protection
-        vm.prank(CALLBACK_RELAYER);
+        vm.prank(CALLBACK_PROXY);
         (bool ok2,) = address(guard).call(relayerPayload);
         assertFalse(ok2);
         assertEq(guard.totalRebalances(), 1);
     }
 
-    function test_destination_guard_executes_callback_from_authorized_rvm() public {
-        vm.prank(CALLBACK_RELAYER);
-        guard.executeDefensiveAction(RVM_ID, 101, VAULT_OWNER, 2);
-
+    function test_destination_guard_executes_callback_from_authorized_sender() public {
+        vm.prank(CALLBACK_PROXY);
+        guard.executeDefensiveAction(address(sentinel), 101, VAULT_OWNER, 2);
         assertEq(guard.totalRebalances(), 1);
     }
 
-    function test_destination_guard_rejects_unauthorized_rvm() public {
-        vm.prank(CALLBACK_RELAYER);
-        vm.expectRevert("Authorized RVM ID only");
+    function test_destination_guard_rejects_unauthorized_reactive_sender() public {
+        vm.prank(CALLBACK_PROXY);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AbstractCallback.CallbackNotAuthorized.selector,
+                address(0xDEAD),
+                address(sentinel)
+            )
+        );
         guard.executeDefensiveAction(address(0xDEAD), 101, VAULT_OWNER, 2);
-
         assertEq(guard.totalRebalances(), 0);
     }
 
-    function test_destination_guard_rejects_unauthorized_caller_with_correct_rvm_id() public {
+    function test_destination_guard_rejects_unauthorized_caller_with_correct_sender() public {
         vm.prank(address(0xBAD));
-        vm.expectRevert("Authorized sender only");
-        guard.executeDefensiveAction(RVM_ID, 101, VAULT_OWNER, 1);
-
+        vm.expectRevert(
+            abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(0xBAD), CALLBACK_PROXY)
+        );
+        guard.executeDefensiveAction(address(sentinel), 101, VAULT_OWNER, 1);
         assertEq(guard.totalRebalances(), 0);
     }
 
     function test_destination_guard_nonce_path_rejects_unauthorized_caller() public {
         vm.prank(address(0xBAD));
-        vm.expectRevert("Authorized sender only");
-        guard.executeDefensiveActionWithNonce(RVM_ID, 101, VAULT_OWNER, 1, 7);
-
+        vm.expectRevert(
+            abi.encodeWithSelector(AbstractPayer.NotAuthorized.selector, address(0xBAD), CALLBACK_PROXY)
+        );
+        guard.executeDefensiveActionWithNonce(address(sentinel), 101, VAULT_OWNER, 1, 7);
         assertEq(guard.totalRebalances(), 0);
     }
 
     function test_destination_guard_replay_protection_blocks_duplicate_nonce() public {
-        vm.startPrank(CALLBACK_RELAYER);
-        guard.executeDefensiveActionWithNonce(RVM_ID, 101, VAULT_OWNER, 1, 42);
+        vm.startPrank(CALLBACK_PROXY);
+        guard.executeDefensiveActionWithNonce(address(sentinel), 101, VAULT_OWNER, 1, 42);
         assertEq(guard.totalRebalances(), 1);
 
         vm.expectRevert("Action already executed");
-        guard.executeDefensiveActionWithNonce(RVM_ID, 101, VAULT_OWNER, 1, 42);
+        guard.executeDefensiveActionWithNonce(address(sentinel), 101, VAULT_OWNER, 1, 42);
         vm.stopPrank();
 
         assertEq(guard.totalRebalances(), 1);
@@ -267,7 +302,7 @@ contract ReactiveRiskSentinelTest is Test {
         minRatio = bound(minRatio, 1000, 50000);
 
         IReactive.LogRecord memory record = _makeAlertRecord(1, currentRatio, minRatio, 1);
-        sentinel.react(record);
+        mockSystem.dispatchReact(payable(address(sentinel)), record);
 
         if (currentRatio < minRatio) {
             assertEq(sentinel.callbacksTriggered(), 1);
