@@ -124,7 +124,7 @@ def measure_live_loop(
             cursor = chunk_end + 1
         if dest_tx_hash is not None:
             break
-        time.sleep(2.0)
+        time.sleep(0.25)
 
     total_latency_s = time.perf_counter() - t_send
     result = {
@@ -140,6 +140,13 @@ def measure_live_loop(
         "destination_tx_hash": dest_tx_hash,
         "destination_block": dest_block,
         "full_loop_latency_seconds": round(total_latency_s, 3) if dest_tx_hash else None,
+        "onchain_blocks": dest_block - origin_receipt["blockNumber"] if dest_tx_hash else None,
+        "onchain_seconds": (
+            w3_dest.eth.get_block(dest_block)["timestamp"]
+            - w3_origin.eth.get_block(origin_receipt["blockNumber"])["timestamp"]
+            if dest_tx_hash
+            else None
+        ),
         "callback_observed": dest_tx_hash is not None,
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)

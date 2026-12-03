@@ -58,7 +58,7 @@ Lending risk monitoring across chains requires low-latency automated triggers wh
 5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys deterministically across Base Sepolia + Lasna, chunks `eth_getLogs` into 150-block windows (handling Base Sepolia's 200-block RPC limit on 200ms Flashblocks), and records end-to-end callback latency (`2.387 s` measured) to `docs/live_loop_evidence.json`.
 
 ### Track selection note
-I am entering Every Second Counts. Both ends of the loop are on Base Sepolia and the full origin to callback loop is timed on chain at `2.387 s`. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
+I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. The callback landed 9 blocks after the origin event, 2 s apart by block timestamps, and my script saw it 2.387 s after sending the origin transaction. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
 
 ### Quickstart
 
@@ -80,7 +80,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 ![Reactive Omni Sentinel Verification Output](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/verification_screenshot.png)
 
 - `forge test -vv`: **16 Foundry Omni tests passed** (256 fuzz runs, mock `0x8888...` `SYSTEM` dispatch + `onlySystem` revert, `requestCallbackV_1_0` payload injection and replay rejection on `DestinationLiquidatorGuard`, `onlyGuardian` access control, and `vm.warp` timestamp cooldowns).
-- `uv run pytest -q`: **12 passed** (invariant checks, mocked live AI triage overrides, offline fallback, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`).
+- `uv run pytest -q`: **14 passed** (invariant checks, mocked live AI triage overrides, offline fallback, the HMAC key coming from the environment and never the source, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`).
 - `REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai`: real model triage completed end to end in `10963.13 ms` (`action=2 (SupplyCollateral)`, `used=True`, `overridden=False`).
 - Live Reactive Omni Deployment + Verified 3-Hop Loop (`2.387 s` full loop, `vault_id: 36410`, `docs/live_loop_evidence.json`):
   - `OriginRiskEmitter` (Base Sepolia `84532`): `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, deploy tx `0x6122ab84c983b760b4a639392c8398baa803570cc95c00d18cb80a271e4ed434`
@@ -93,7 +93,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 ### Answers for DoraHacks Submission Form Questions
 - **Deployed contracts & network**: Base Sepolia (`84532`): `OriginRiskEmitter` `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, `DestinationLiquidatorGuard` `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`. Reactive Lasna (`5318007`): `ReactiveRiskSentinel` `0x18e89df53AD83eC26bB918a2c2357a648326d72b`.
 - **Full-loop tx hashes**: Origin `0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed` -> Reactive Lasna `0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4` -> Destination Callback `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`.
-- **Measured latency (Every Second Counts)**: `2.387 s` wall-clock (`origin_confirm_seconds: 0.142 s`) from `emitRiskAlert` on Base Sepolia (block `66072712`) to `RebalanceExecuted` callback landing on Base Sepolia (block `66072721`), measured with `scripts/measure_loop_latency.py` polling chunked 150-block `eth_getLogs` windows and committed in `docs/live_loop_evidence.json`.
+- **Measured latency (Every Second Counts)**: `2.387 s` wall-clock (`origin_confirm_seconds: 0.142 s`) from `emitRiskAlert` on Base Sepolia (block `66072712`) to `RebalanceExecuted` callback landing on Base Sepolia (block `66072721`, 9 blocks and 2 s later by block timestamps), measured with `scripts/measure_loop_latency.py` polling chunked 150-block `eth_getLogs` windows and committed in `docs/live_loop_evidence.json`. That run polled every 2 s, so 2.387 s is an upper bound. The script now polls every 0.25 s and also records the block and timestamp gap.
 
 ### Limits
 - Cooldowns are tested with `vm.warp`, not burst-tested on live Lasna blocks.

@@ -56,7 +56,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-12 passed
+14 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -111,6 +111,8 @@ Both chains are deployed and verified on-chain using [`reactive-lib-omni`](lib/r
 | 2 | Omni `SYSTEM.trigger` -> `requestCallbackV_1_0` | Reactive Lasna (`5318007`) | Confirmed | [`0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4`](https://lasna.reactscan.net/tx/0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4) |
 | 3 | Destination `RebalanceExecuted` callback | Base Sepolia (`84532`) | `66072721` (`2.387 s` total loop) | [`0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`](https://sepolia.basescan.org/tx/0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9) |
 
+The callback landed 9 blocks after the origin event, 2 s apart by block timestamps (`1796136411` and `1796136413`). The 2.387 s figure is wall clock time from sending the origin transaction, measured by a script that polled every 2 s, so it is an upper bound. The script now polls every 0.25 s and records `onchain_blocks` and `onchain_seconds` as well.
+
 Prior warm-up callback proof (`callbackNonce: 1`): Lasna `0x4a93ad5a5c9fca76fc25bf5aa76c5aa71c5595aa9776335c9ce4868d928de27f` -> Base Sepolia block `66072443` `0xf5954b572f4154e429acee282cc1da0a03750650c6b82eba713d461412da4e73`. On-chain counters match `alertsProcessed = 2`, `callbacksTriggered = 2`, and `totalRebalances = 2`.
 
 ```bash
@@ -123,10 +125,10 @@ bash scripts/deploy_and_verify.sh
 
 ```bash
 ~/.foundry/bin/forge test      # 16 Foundry Omni tests, 256 fuzz runs
-uv run pytest -q               # 12 passed
+uv run pytest -q               # 14 passed
 ```
 
-Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing, and the receipt + live loop checks above.
+Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing with no key in the source, and the receipt + live loop checks above.
 
 ---
 
@@ -134,7 +136,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 
 - Cooldown enforcement inside `ReactiveRiskSentinel` is verified with Foundry `vm.warp` (`test_reactive_sentinel_timestamp_cooldown_blocks_burst_and_allows_after_expiry`). Live Lasna tests exercised distinct vaults without hitting a burst cooldown.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, while `ReactiveRiskSentinel` emits only the nonce-protected `executeDefensiveActionWithNonce` path.
-- The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof.
+- The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof. The key comes from `SENTINEL_HMAC_KEY`, or a random key per run.
 - Live AI triage needs an OpenAI-compatible endpoint. If it fails, the deterministic invariant result is used.
 
 ---

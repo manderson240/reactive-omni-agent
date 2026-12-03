@@ -17,6 +17,9 @@
   "destination_block": 66072721,
   "full_loop_latency_seconds": 2.387,
   "callback_observed": true,
+  "onchain_blocks": 9,
+  "onchain_seconds": 2,
+  "onchain_note": "Block timestamps 1796136411 and 1796136413 read from sepolia.base.org on 2026-12-03. The 2.387 s wall clock figure came from a script that polled every 2 s.",
   "prior_run_hashes": {
     "reactive_trigger_tx_hash": "0x4a93ad5a5c9fca76fc25bf5aa76c5aa71c5595aa9776335c9ce4868d928de27f",
     "destination_tx_hash": "0xf5954b572f4154e429acee282cc1da0a03750650c6b82eba713d461412da4e73",
