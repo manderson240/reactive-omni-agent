@@ -58,7 +58,7 @@ Lending risk monitoring across chains requires low-latency automated triggers wh
 5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys deterministically across Base Sepolia + Lasna, chunks `eth_getLogs` into 150-block windows (handling Base Sepolia's 200-block RPC limit on 200ms Flashblocks), and records end-to-end callback latency (`2.387 s` measured) to `docs/live_loop_evidence.json`.
 
 ### Track selection note
-I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. The callback landed 9 blocks after the origin event, 2 s apart by block timestamps, and my script saw it 2.387 s after sending the origin transaction. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
+I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. Across five live loops the callback landed 4 to 9 blocks (median 7) and 1 to 2 s by block timestamps after the origin event, and my script saw it 1.300 to 2.387 s after sending the origin transaction (median 1.924 s). The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
 
 ### Quickstart
 
@@ -93,10 +93,11 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 ### Answers for DoraHacks Submission Form Questions
 - **Deployed contracts & network**: Base Sepolia (`84532`): `OriginRiskEmitter` `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, `DestinationLiquidatorGuard` `0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`. Reactive Lasna (`5318007`): `ReactiveRiskSentinel` `0x18e89df53AD83eC26bB918a2c2357a648326d72b`.
 - **Full-loop tx hashes**: Origin `0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed` -> Reactive Lasna `0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4` -> Destination Callback `0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`.
-- **Measured latency (Every Second Counts)**: `2.387 s` wall-clock (`origin_confirm_seconds: 0.142 s`) from `emitRiskAlert` on Base Sepolia (block `66072712`) to `RebalanceExecuted` callback landing on Base Sepolia (block `66072721`, 9 blocks and 2 s later by block timestamps), measured with `scripts/measure_loop_latency.py` polling chunked 150-block `eth_getLogs` windows and committed in `docs/live_loop_evidence.json`. That run polled every 2 s, so 2.387 s is an upper bound. The script now polls every 0.25 s and also records the block and timestamp gap.
+- **Measured latency (Every Second Counts)**: `2.387 s` wall-clock (`origin_confirm_seconds: 0.142 s`) from `emitRiskAlert` on Base Sepolia (block `66072712`) to `RebalanceExecuted` callback landing on Base Sepolia (block `66072721`, 9 blocks and 2 s later by block timestamps), measured with `scripts/measure_loop_latency.py` polling chunked 150-block `eth_getLogs` windows and committed in `docs/live_loop_evidence.json`. That run polled every 2 s, so 2.387 s is an upper bound. Four more loops on 2026-12-03, polled every 0.25 s, took 1.924, 1.300, 1.952 and 1.791 s (4 to 7 blocks, 1 to 2 s on chain), saved in `docs/live_loop_batch.json`. Over all five the median is 1.924 s.
 
 ### Limits
 - Cooldowns are tested with `vm.warp`, not burst-tested on live Lasna blocks.
+- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt. When the debt exceeds its balance the system stops calling `react()` until the contract is funded and `coverDebt()` is called, which is why my repeat runs stopped after three loops.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, and `ReactiveRiskSentinel` only emits the nonce path.
 - The HMAC receipt is signed off-chain and is not an on-chain proof.
 
