@@ -80,7 +80,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 ![Reactive Omni Sentinel Verification Output](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/verification_screenshot.png)
 
 - `forge test -vv`: **16 Foundry Omni tests passed** (256 fuzz runs, mock `0x8888...` `SYSTEM` dispatch + `onlySystem` revert, `requestCallbackV_1_0` payload injection and replay rejection on `DestinationLiquidatorGuard`, `onlyGuardian` access control, and `vm.warp` timestamp cooldowns).
-- `uv run pytest -q`: **14 passed** (invariant checks, mocked live AI triage overrides, offline fallback, the HMAC key coming from the environment and never the source, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`).
+- `uv run pytest -q`: **18 passed** (invariant checks, mocked live AI triage overrides, offline fallback, the HMAC key coming from the environment and never the source, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`, and the batch latency summary counting a missed callback as a miss).
 - `REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai`: real model triage completed end to end in `10963.13 ms` (`action=2 (SupplyCollateral)`, `used=True`, `overridden=False`).
 - Live Reactive Omni Deployment + Verified 3-Hop Loop (`2.387 s` full loop, `vault_id: 36410`, `docs/live_loop_evidence.json`):
   - `OriginRiskEmitter` (Base Sepolia `84532`): `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, deploy tx `0x6122ab84c983b760b4a639392c8398baa803570cc95c00d18cb80a271e4ed434`

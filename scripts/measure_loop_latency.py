@@ -69,7 +69,7 @@ def measure_live_loop(
     min_ratio: int,
     action_code: int,
     timeout_seconds: float,
-    output_path: Path,
+    output_path: Path | None,
 ) -> dict[str, object]:
     """Send origin alert tx and poll destination guard until callback lands."""
     w3_origin = Web3(Web3.HTTPProvider(origin_rpc))
@@ -149,9 +149,38 @@ def measure_live_loop(
         ),
         "callback_observed": dest_tx_hash is not None,
     }
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     return result
+
+
+def _nearest_rank(sorted_values: list[float], pct: float) -> float:
+    """Nearest rank percentile: the smallest sample with at least pct percent of samples at or below it."""
+    rank = max(1, -(-len(sorted_values) * pct // 100))
+    return sorted_values[int(rank) - 1]
+
+
+def summarize_runs(runs: list[dict[str, object]]) -> dict[str, object]:
+    """Median, p95, min and max over the runs whose callback was observed. Missed callbacks are counted, not dropped."""
+    summary: dict[str, object] = {
+        "runs": len(runs),
+        "callbacks_observed": sum(1 for r in runs if r.get("callback_observed")),
+    }
+    for key in ("full_loop_latency_seconds", "onchain_seconds", "onchain_blocks"):
+        values = sorted(float(r[key]) for r in runs if r.get("callback_observed") and r.get(key) is not None)
+        if not values:
+            summary[key] = None
+            continue
+        mid = len(values) // 2
+        median = values[mid] if len(values) % 2 else (values[mid - 1] + values[mid]) / 2
+        summary[key] = {
+            "median": round(median, 3),
+            "p95": round(_nearest_rank(values, 95), 3),
+            "min": round(values[0], 3),
+            "max": round(values[-1], 3),
+        }
+    return summary
 
 
 def main() -> int:
@@ -161,7 +190,10 @@ def main() -> int:
     parser.add_argument("--min-ratio", type=int, default=12500)
     parser.add_argument("--action-code", type=int, default=1)
     parser.add_argument("--timeout-seconds", type=float, default=180.0)
-    parser.add_argument("--output", type=Path, default=Path("docs/live_loop_evidence.json"))
+    parser.add_argument("--output", type=Path, default=None,
+                        help="default docs/live_loop_evidence.json, or docs/live_loop_batch.json with --runs > 1")
+    parser.add_argument("--runs", type=int, default=1, help="sequential runs, each on its own vault id")
+    parser.add_argument("--gap-seconds", type=float, default=3.0, help="pause between runs")
     args = parser.parse_args()
 
     required = ["PRIVATE_KEY", "ORIGIN_RPC_URL", "DEST_RPC_URL", "ORIGIN_CONTRACT", "DESTINATION_CONTRACT"]
@@ -172,22 +204,41 @@ def main() -> int:
             "Populate .env from .env.example after funding your burner testnet wallet."
         )
 
-    res = measure_live_loop(
-        origin_rpc=os.environ["ORIGIN_RPC_URL"],
-        dest_rpc=os.environ["DEST_RPC_URL"],
-        origin_addr=os.environ["ORIGIN_CONTRACT"],
-        dest_addr=os.environ["DESTINATION_CONTRACT"],
-        private_key=os.environ["PRIVATE_KEY"],
-        vault_id=args.vault_id,
-        current_ratio=args.current_ratio,
-        min_ratio=args.min_ratio,
-        action_code=args.action_code,
-        timeout_seconds=args.timeout_seconds,
-        output_path=args.output,
-    )
-    print(json.dumps(res, indent=2))
-    return 0 if res["callback_observed"] else 1
+    def run_once(vault_id: int, output_path: Path | None) -> dict[str, object]:
+        return measure_live_loop(
+            origin_rpc=os.environ["ORIGIN_RPC_URL"],
+            dest_rpc=os.environ["DEST_RPC_URL"],
+            origin_addr=os.environ["ORIGIN_CONTRACT"],
+            dest_addr=os.environ["DESTINATION_CONTRACT"],
+            private_key=os.environ["PRIVATE_KEY"],
+            vault_id=vault_id,
+            current_ratio=args.current_ratio,
+            min_ratio=args.min_ratio,
+            action_code=args.action_code,
+            timeout_seconds=args.timeout_seconds,
+            output_path=output_path,
+        )
 
+    if args.runs <= 1:
+        res = run_once(args.vault_id, args.output or Path("docs/live_loop_evidence.json"))
+        print(json.dumps(res, indent=2))
+        return 0 if res["callback_observed"] else 1
+
+    output = args.output or Path("docs/live_loop_batch.json")
+    runs: list[dict[str, object]] = []
+    for i in range(args.runs):
+        res = run_once(args.vault_id + i, None)  # own vault id per run, so the per-vault cooldown never fires
+        runs.append(res)
+        print(f"run {i + 1}/{args.runs}: vault {res['vault_id']} "
+              f"wall {res['full_loop_latency_seconds']} s, on chain {res['onchain_seconds']} s "
+              f"({res['onchain_blocks']} blocks)", flush=True)
+        batch = {"summary": summarize_runs(runs), "runs": runs}
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(batch, indent=2) + "\n", encoding="utf-8")  # rewritten after each run
+        if i + 1 < args.runs:
+            time.sleep(args.gap_seconds)
+    print(json.dumps(batch["summary"], indent=2))
+    return 0 if batch["summary"]["callbacks_observed"] == args.runs else 1
 
 if __name__ == "__main__":
     raise SystemExit(main())

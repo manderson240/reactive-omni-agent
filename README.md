@@ -56,7 +56,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-14 passed
+18 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -125,7 +125,7 @@ bash scripts/deploy_and_verify.sh
 
 ```bash
 ~/.foundry/bin/forge test      # 16 Foundry Omni tests, 256 fuzz runs
-uv run pytest -q               # 14 passed
+uv run pytest -q               # 18 passed
 ```
 
 Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing with no key in the source, and the receipt + live loop checks above.
