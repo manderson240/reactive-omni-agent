@@ -97,7 +97,7 @@ def measure_live_loop(
     )
     signed = acct.sign_transaction(tx)
     t_send = time.perf_counter()
-    origin_tx_hash = w3_origin.eth.send_raw_transaction(signed.raw_transaction).hex()
+    origin_tx_hash = w3_origin.eth.send_raw_transaction(signed.raw_transaction).to_0x_hex()
     origin_receipt = w3_origin.eth.wait_for_transaction_receipt(origin_tx_hash, timeout=120)
     origin_confirmed_s = time.perf_counter() - t_send
 
@@ -118,7 +118,7 @@ def measure_live_loop(
             )
             if events:
                 callback_event = events[-1]
-                dest_tx_hash = callback_event["transactionHash"].hex()
+                dest_tx_hash = callback_event["transactionHash"].to_0x_hex()
                 dest_block = callback_event["blockNumber"]
                 break
             cursor = chunk_end + 1

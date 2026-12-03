@@ -1,0 +1,15 @@
+{
+  "vault_id": 14519,
+  "origin_chain_id": 84532,
+  "destination_chain_id": 84532,
+  "origin_tx_hash": "0x6c81eaaea251d65f6aa89eb4a4d9c49a5fe5b711701c66cc63ff1f44861d25c9",
+  "origin_block": 66963259,
+  "origin_block_timestamp": 1796314520,
+  "destination_tx_hash": "0xdd46a64e5fb9a526f1c313fb1a6c60d696fab800fa19d26bcc78cca59e919e08",
+  "destination_block": 66963266,
+  "destination_block_timestamp": 1796314522,
+  "onchain_blocks": 7,
+  "onchain_seconds": 2,
+  "full_loop_latency_seconds": null,
+  "note": "Blocks and timestamps read from sepolia.base.org with cast on 2026-12-03. The record file of this run was overwritten by a later batch, so its wall clock figure was not kept."
+}
