@@ -1,12 +1,15 @@
-"""Cryptographic Attestation for Reactive Cross-Chain Executions.
-=================================================================
-Signs verification results using HMAC-SHA256 with timestamping and epoch fencing.
+"""HMAC-SHA256 receipts for reactive cross-chain executions.
+
+The key comes from SENTINEL_HMAC_KEY. Without it each run makes a random key, so a receipt
+verifies only inside the run that signed it. There is no key in the source.
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import os
+import secrets
 import time
 from dataclasses import dataclass
 
@@ -29,10 +32,11 @@ class ReactiveAttestationSigner:
     def __init__(
         self,
         signer_id: str = "reactive-sentinel-01",
-        secret_key: bytes = b"reactive_omni_sentinel_secret_2026",
+        secret_key: bytes | None = None,
     ) -> None:
         self.signer_id = signer_id
-        self.secret_key = secret_key
+        env_key = os.environ.get("SENTINEL_HMAC_KEY", "").encode()
+        self.secret_key = secret_key or env_key or secrets.token_bytes(32)
 
     def sign(
         self,
