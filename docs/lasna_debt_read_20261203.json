@@ -6,11 +6,49 @@
   "system_contract": "0x8888888888888888888888888888888888888888",
   "debt_wei": 16487800000000000,
   "balance_wei": 2431000000000000,
-  "funded_balance_before_batch_wei": 35400000000000000,
+  "funded_balance_before_batch_wei": 35406600000000000,
   "callbacks_since_funding": 3,
   "commands": [
-    "cast call 0x8888888888888888888888888888888888888888 'debt(address)(uint256)' 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/",
-    "cast balance 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/"
+    "cast call 0x8888888888888888888888888888888888888888 'debt(address)(uint256)' 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/ --block <block>",
+    "cast balance 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/ --block <block>"
   ],
-  "note": "Read after the missed run (vault 15329). The balance was 0.0354 REACT after coverDebt(). Two loops' debt was paid from it and the third loop's debt is still owed, so the per loop cost is (funded - balance + debt) / 3."
+  "note": "Every step in block_trace is reproducible with the commands at that block (Lasna RPC serves archive state). Each loop charged exactly 0.0164878 REACT: the two paid loops took 35406600000000000 - 2431000000000000 = 2 x 16487800000000000 wei, and the third left 16487800000000000 owed, the same as the loop before funding.",
+  "block_trace": [
+    {
+      "block": 9867100,
+      "balance_wei": 11894400000000000,
+      "debt_wei": 16487800000000000,
+      "event": "debt from the loop before funding"
+    },
+    {
+      "block": 9867101,
+      "balance_wei": 51894400000000000,
+      "debt_wei": 16487800000000000,
+      "event": "0.04 REACT transfer arrives"
+    },
+    {
+      "block": 9867103,
+      "balance_wei": 35406600000000000,
+      "debt_wei": 0,
+      "event": "coverDebt() pays the old debt"
+    },
+    {
+      "block": 9867267,
+      "balance_wei": 18918800000000000,
+      "debt_wei": 0,
+      "event": "batch loop debt paid from balance"
+    },
+    {
+      "block": 9867272,
+      "balance_wei": 2431000000000000,
+      "debt_wei": 0,
+      "event": "batch loop debt paid from balance"
+    },
+    {
+      "block": 9867277,
+      "balance_wei": 2431000000000000,
+      "debt_wei": 16487800000000000,
+      "event": "batch loop debt left owed, balance too low"
+    }
+  ]
 }

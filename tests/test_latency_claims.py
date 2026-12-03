@@ -83,7 +83,15 @@ def test_every_stated_median_and_n_match_and_the_batch_list_is_exact() -> None:
 
 def test_per_loop_cost_recomputes_from_the_debt_read() -> None:
     d = json.loads((ROOT / "docs" / "lasna_debt_read_20261203.json").read_text())
-    per_loop = (d["funded_balance_before_batch_wei"] - d["balance_wei"] + d["debt_wei"]) / d["callbacks_since_funding"] / 1e18
-    assert f"{per_loop:.4f}" == "0.0165"
+    trace = d["block_trace"]
+    blocks = [t["block"] for t in trace]
+    assert blocks == sorted(blocks) and all("--block" in c for c in d["commands"])
+    funded = next(t for t in trace if t["debt_wei"] == 0)["balance_wei"]
+    assert funded == d["funded_balance_before_batch_wei"]
+    paid = [a["balance_wei"] - b["balance_wei"] for a, b in zip(trace, trace[1:]) if b["debt_wei"] == 0 and a["debt_wei"] == 0]
+    owed = trace[-1]["debt_wei"]
+    assert len(paid) + 1 == d["callbacks_since_funding"] and set(paid) == {owed}
+    assert trace[-1]["balance_wei"] == d["balance_wei"] and owed == d["debt_wei"]
+    assert f"{owed / 1e18:.7f}" == "0.0164878"
     for page in (README, BUIDL):
         assert "about 0.0165 REACT" in page and "lasna_debt_read_20261203.json" in page
