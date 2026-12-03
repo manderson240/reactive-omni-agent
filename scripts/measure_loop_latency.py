@@ -235,6 +235,11 @@ def main() -> int:
         batch = {"summary": summarize_runs(runs), "runs": runs}
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(batch, indent=2) + "\n", encoding="utf-8")  # rewritten after each run
+        if not res["callback_observed"]:
+            # a miss means the loop itself is down (e.g. the reactive contract is paused for unpaid debt),
+            # so more runs only spend origin gas on timeouts
+            print("callback not observed: stopping the batch. Check the reactive contract's debt and balance on Lasna.")
+            break
         if i + 1 < args.runs:
             time.sleep(args.gap_seconds)
     print(json.dumps(batch["summary"], indent=2))
