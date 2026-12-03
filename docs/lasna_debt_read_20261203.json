@@ -1,0 +1,16 @@
+{
+  "network": "Reactive Lasna (5318007)",
+  "rpc": "https://lasna-rpc.rnk.dev/",
+  "block": 9868233,
+  "contract": "0x18e89df53AD83eC26bB918a2c2357a648326d72b",
+  "system_contract": "0x8888888888888888888888888888888888888888",
+  "debt_wei": 16487800000000000,
+  "balance_wei": 2431000000000000,
+  "funded_balance_before_batch_wei": 35400000000000000,
+  "callbacks_since_funding": 3,
+  "commands": [
+    "cast call 0x8888888888888888888888888888888888888888 'debt(address)(uint256)' 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/",
+    "cast balance 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/"
+  ],
+  "note": "Read after the missed run (vault 15329). The balance was 0.0354 REACT after coverDebt(). Two loops' debt was paid from it and the third loop's debt is still owed, so the per loop cost is (funded - balance + debt) / 3."
+}

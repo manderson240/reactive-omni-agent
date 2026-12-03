@@ -70,3 +70,20 @@ def test_stated_wall_clock_and_chain_summary_recompute() -> None:
         assert f"median {median} s" in page or f"median is {median} s" in page
         assert wall_text in page and chain_text in page and sec_text in page
         assert "1.924" not in page and "Both batches" not in page
+
+
+def test_every_stated_median_and_n_match_and_the_batch_list_is_exact() -> None:
+    for page in (README, BUIDL):
+        assert re.findall(r"median (\d+)\)", page) and set(re.findall(r"median (\d+)\)", page)) == {"7"}
+        assert set(re.findall(r"median (?:is )?(\d\.\d+) s", page)) == {"1.871"}
+        assert set(re.findall(r"\bn=(\d+)", page)) == {"4"}
+    observed = [f"{r['full_loop_latency_seconds']:.3f}" for r in BATCH["runs"] if r["callback_observed"]]
+    assert f"wall clocks of {', '.join(observed[:-1])} and {observed[-1]} s" in BUIDL
+
+
+def test_per_loop_cost_recomputes_from_the_debt_read() -> None:
+    d = json.loads((ROOT / "docs" / "lasna_debt_read_20261203.json").read_text())
+    per_loop = (d["funded_balance_before_batch_wei"] - d["balance_wei"] + d["debt_wei"]) / d["callbacks_since_funding"] / 1e18
+    assert f"{per_loop:.4f}" == "0.0165"
+    for page in (README, BUIDL):
+        assert "about 0.0165 REACT" in page and "lasna_debt_read_20261203.json" in page

@@ -56,7 +56,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-22 passed
+24 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -139,7 +139,7 @@ bash scripts/deploy_and_verify.sh
 
 ```bash
 ~/.foundry/bin/forge test      # 16 Foundry Omni tests, 256 fuzz runs
-uv run pytest -q               # 22 passed
+uv run pytest -q               # 24 passed
 ```
 
 Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing with no key in the source, and the receipt + live loop checks above.
@@ -148,7 +148,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 
 ## Limits
 
-- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (measured 2026-12-03: 0.0354 REACT paid for three callbacks and left 0.0165 owed). When the debt is larger than the contract's balance the system stops calling `react()`, so the alert waits until someone funds the contract and calls `coverDebt()`. `--runs` stops at the first missed callback for this reason. The fifth loop of the 2026-12-03 batch (vault `15329`) was that miss.
+- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (read on Lasna block 9868233 after the batch, in `docs/lasna_debt_read_20261203.json`: the sentinel started the batch with 0.0354 REACT, two loops' debt was paid from it, and the third loop left 0.0165 owed against 0.0024 remaining, so (0.0354 - 0.0024 + 0.0165) / 3 is 0.0165 per loop). When the debt is larger than the contract's balance the system stops calling `react()`, so the alert waits until someone funds the contract and calls `coverDebt()`. `--runs` stops at the first missed callback for this reason. The fifth loop of the 2026-12-03 batch (vault `15329`) was that miss.
 - Cooldown enforcement inside `ReactiveRiskSentinel` is verified with Foundry `vm.warp` (`test_reactive_sentinel_timestamp_cooldown_blocks_burst_and_allows_after_expiry`). Live Lasna tests exercised distinct vaults without hitting a burst cooldown.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, while `ReactiveRiskSentinel` emits only the nonce-protected `executeDefensiveActionWithNonce` path.
 - The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof. The key comes from `SENTINEL_HMAC_KEY`, or a random key per run.
