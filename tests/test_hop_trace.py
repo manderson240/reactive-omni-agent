@@ -18,7 +18,7 @@ def test_every_callback_is_linked_to_its_origin_by_ref_tx() -> None:
     assert [r["vault_id"] for r in loops] == [36410, 14519, 15326, 15327, 15328, 15329]
     for r in loops:
         if r["destination_tx_hash"] is None:
-            assert r["lasna_tx_hash"] is None  # the missed loop never reached react()
+            assert r["lasna_tx_hash"] is None  # the missed loop left no Callback log on Lasna
             continue
         assert r["ref_tx"] == r["origin_tx_hash"] and r["ref_chain_id"] == 84532
         assert r["base_blocks"] == r["destination_block"] - r["origin_block"]

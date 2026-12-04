@@ -247,6 +247,9 @@ def main() -> int:
     output = args.output or Path("docs/live_loop_batch.json")
     runs: list[dict[str, object]] = []
     lasna_rpc, reactive = os.getenv("REACTIVE_LASNA_RPC_URL"), os.getenv("REACTIVE_CONTRACT")
+    if not (lasna_rpc and reactive):
+        print("warning: REACTIVE_LASNA_RPC_URL or REACTIVE_CONTRACT is not set, so the funding check is off "
+              "and a run the contract cannot pay for will show up as a missed callback.")
     for i in range(args.runs):
         if lasna_rpc and reactive:
             balance, debt = reactive_funding(lasna_rpc, reactive)
