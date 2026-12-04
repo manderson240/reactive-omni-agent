@@ -16,7 +16,7 @@ Reactive Omni Sentinel
 
 ### Brief description (129 characters)
 ```text
-A collateral guard on Base Sepolia that fires 1.4 s after the risk event (median, n=5). No keeper, no server, every hop on chain.
+A collateral guard on Base Sepolia. Median 1.4 s from risk event to callback block (5 of 6 loops). No keeper, every hop on chain.
 ```
 
 ### Tags
@@ -58,7 +58,7 @@ Lending risk monitoring across chains requires low-latency automated triggers wh
 5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys deterministically across Base Sepolia + Lasna, chunks `eth_getLogs` into 150-block windows (handling Base Sepolia's 200-block RPC limit on 200ms Flashblocks), and records end-to-end callback latency (`2.387 s` on the first loop) to `docs/live_loop_evidence.json`.
 
 ### Track selection note
-I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. My headline number: across five live loops the callback landed 4 to 9 Base Sepolia blocks after the origin event (median 7), which at 200 ms per block is 0.8 to 1.8 s, median 1.4 s (n=5). That runs from the origin event's block to the callback's block, so it leaves out submit time and is a floor. With n=5 the range is a 94% distribution free confidence interval for the median. Lasna makes a block every 1.0884 s (measured over 40000 blocks), so the two chains alone cost 0.74 s on average, and my median sits 0.66 s above that floor. Four loops also have a wall clock record that includes submitting and polling, 1.300 to 2.387 s with a median of 1.871 s (n=4, and the 2.387 s figure is an upper bound). `scripts/trace_hops.py` links each loop to its Lasna transaction through the receipt's `refTx` field (`docs/hop_trace.json`). One more loop (vault 15329) missed its callback because the sentinel ran out of REACT, and the trace finds no Callback log for it. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
+I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. My headline number: across five live loops the callback landed 4 to 9 Base Sepolia blocks after the origin event (median 7), which at 200 ms per block is 0.8 to 1.8 s, median 1.4 s (n=5). That runs from the origin event's block to the callback's block, so it leaves out submit time and is a floor. With n=5 the range is roughly a 94% confidence interval for the median of landed callbacks. Lasna makes a block every 1.0884 s (measured over 40000 blocks), so if Reactive acts in the next Lasna block the two chains alone cost 0.74 s on average. My median sits 0.66 s above that floor, and I have not measured what makes up the gap. Four loops also have a wall clock record that includes submitting and polling, 1.300 to 2.387 s with a median of 1.871 s (n=4, and the 2.387 s figure is an upper bound). `scripts/trace_hops.py` links each loop to its Lasna transaction through the receipt's `refTx` field (`docs/hop_trace.json`). One more loop (vault 15329) missed its callback because the sentinel ran out of REACT, and the trace finds no Callback log for it. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
 
 ### Quickstart
 

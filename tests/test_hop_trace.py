@@ -55,6 +55,7 @@ def test_floor_and_median_interval_recompute() -> None:
         f"the range {loops[0]} to {loops[-1]} s is also a {coverage:.0%} confidence interval for the median"
     )
     assert sentence in README
-    assert f"measures Lasna at {lasna} s per block" in README
-    assert f"cost {average_floor:.2f} s on average and {worst_floor:.2f} s at worst" in README
+    assert f"I measured Lasna at {lasna} s per block" in README
+    assert f"cost {average_floor:.2f} s on average and {worst_floor:.2f} s when a full Lasna slot passes" in README
     assert f"My median sits {loops[n // 2] - average_floor:.2f} s above the average floor" in README
+    assert f"the fastest loop ({loops[0]} s) sits {loops[0] - average_floor:.2f} s above it" in README
