@@ -14,14 +14,14 @@
 Reactive Omni Sentinel
 ```
 
-### Brief description (117 characters)
+### Brief description (129 characters)
 ```text
-Nonce-protected Reactive cross-chain collateral guard with L2 timestamp cooldowns and invariant-gated live AI triage.
+A collateral guard on Base Sepolia that fires 1.4 s after the risk event (median, n=5). No keeper, no server, every hop on chain.
 ```
 
 ### Tags
 ```text
-DeFi, Reactive Network, Cross-chain, AI Agents
+DeFi, Reactive Network, Cross-chain, Base, Automation
 ```
 
 ### Team

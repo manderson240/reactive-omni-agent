@@ -1,6 +1,6 @@
 # Reactive Sentinel
 
-A cross-chain risk guard built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (track: *Every Second Counts*).
+A collateral guard on Base Sepolia that fires 1.4 s after the risk event (median of five live loops, every hop linked on chain), with no keeper or server to run. Built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (track: *Every Second Counts*).
 
 ![Reactive Omni Sentinel Architecture](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/architecture_diagram.png)
 
