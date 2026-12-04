@@ -7,12 +7,14 @@ writes docs/hop_trace.json. Base Sepolia makes one block every 200 ms, so block 
 side at 0.2 s. Block timestamps are whole seconds on both chains, so the split between the two legs
 is only good to about a second.
 
-    python3 scripts/trace_hops.py
+    python3 scripts/trace_hops.py          # rewrite docs/hop_trace.json
+    python3 scripts/trace_hops.py --check  # exit 1 if the chain no longer matches the committed file
 """
 
 from __future__ import annotations
 
 import json
+import sys
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -148,6 +150,10 @@ def main() -> None:
         "loops": rows,
     }
     path = ROOT / "docs" / "hop_trace.json"
+    if "--check" in sys.argv:
+        same = json.loads(path.read_text()) == out
+        print("hop_trace.json matches the chain" if same else "hop_trace.json differs from the chain")
+        raise SystemExit(0 if same else 1)
     path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     for r in rows:
         print(

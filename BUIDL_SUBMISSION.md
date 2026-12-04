@@ -21,7 +21,7 @@ A collateral guard on Base Sepolia. Median 1.4 s from risk event to callback blo
 
 ### Tags
 ```text
-DeFi, Reactive Network, Cross-chain, Base, Automation
+Crypto / Web3, DeFi, Base
 ```
 
 ### Team
