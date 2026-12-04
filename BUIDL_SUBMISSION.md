@@ -58,7 +58,7 @@ Lending risk monitoring across chains requires low-latency automated triggers wh
 5. **Latency Measurement (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`)**: Deploys deterministically across Base Sepolia + Lasna, chunks `eth_getLogs` into 150-block windows (handling Base Sepolia's 200-block RPC limit on 200ms Flashblocks), and records end-to-end callback latency (`2.387 s` on the first loop) to `docs/live_loop_evidence.json`.
 
 ### Track selection note
-I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. Across five live loops the callback landed 4 to 9 blocks (median 7) and 1 to 2 s by block timestamps after the origin event. Four of them have a wall clock record, 1.300 to 2.387 s with a median of 1.871 s (n=4, and the 2.387 s figure is an upper bound). One more loop (vault 15329) missed its callback because the sentinel ran out of REACT. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
+I am entering Every Second Counts. Both ends of the loop are on Base Sepolia. Across five live loops the callback landed 4 to 9 blocks (median 7) and 1 to 2 s by block timestamps after the origin event. Four of them have a wall clock record, 1.300 to 2.387 s with a median of 1.871 s (n=4, and the 2.387 s figure is an upper bound). Counted in 200 ms Base Sepolia blocks, the five loops took 0.8 to 1.8 s from origin event to callback, median 1.4 s (n=5), and `scripts/trace_hops.py` links each one to its Lasna transaction through the receipt's `refTx` field (`docs/hop_trace.json`). One more loop (vault 15329) missed its callback because the sentinel ran out of REACT, and the trace finds no Lasna transaction for it. The AI triage is an off chain helper that a deterministic check overrides, so it does not meet the Reactive Meets AI requirement of a neural network inside the running system, and I do not claim that track.
 
 ### Quickstart
 
@@ -80,7 +80,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 ![Reactive Omni Sentinel Verification Output](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/verification_screenshot.png)
 
 - `forge test -vv`: **16 Foundry Omni tests passed** (256 fuzz runs, mock `0x8888...` `SYSTEM` dispatch + `onlySystem` revert, `requestCallbackV_1_0` payload injection and replay rejection on `DestinationLiquidatorGuard`, `onlyGuardian` access control, and `vm.warp` timestamp cooldowns).
-- `uv run pytest -q`: **24 passed** (invariant checks, mocked live AI triage overrides, offline fallback, the HMAC key coming from the environment and never the source, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`, the batch latency summary counting a missed callback as a miss, and every latency number in the README recomputing from the committed JSON).
+- `uv run pytest -q`: **27 passed** (the per hop trace linked by `refTx`, the funding preflight, invariant checks, mocked live AI triage overrides, offline fallback, the HMAC key coming from the environment and never the source, and verification that all committed Foundry broadcast receipts and `docs/live_loop_evidence.json` hashes match `README.md`, the batch latency summary counting a missed callback as a miss, and every latency number in the README recomputing from the committed JSON).
 - `REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai`: real model triage completed end to end in `10963.13 ms` (`action=2 (SupplyCollateral)`, `used=True`, `overridden=False`).
 - Live Reactive Omni Deployment + Verified 3-Hop Loop (`2.387 s` full loop, `vault_id: 36410`, `docs/live_loop_evidence.json`):
   - `OriginRiskEmitter` (Base Sepolia `84532`): `0x70531feea78c72b49f9c7cc593c78cbff84ad40b`, deploy tx `0x6122ab84c983b760b4a639392c8398baa803570cc95c00d18cb80a271e4ed434`
@@ -97,7 +97,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 
 ### Limits
 - Cooldowns are tested with `vm.warp`, not burst-tested on live Lasna blocks.
-- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (read on chain after the batch, `docs/lasna_debt_read_20261203.json`). When the debt exceeds its balance the system stops calling `react()` until the contract is funded and `coverDebt()` is called, which is why my last batch stopped at a missed callback on its fourth run.
+- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (read on chain after the batch, `docs/lasna_debt_read_20261203.json`). When the debt exceeds its balance the system stops calling `react()` until the contract is funded and `coverDebt()` is called, which is why my last batch stopped at a missed callback on its fourth run. The batch script now checks the contract's balance and debt before each run and stops before a loop it cannot pay for.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, and `ReactiveRiskSentinel` only emits the nonce path.
 - The HMAC receipt is signed off-chain and is not an on-chain proof.
 

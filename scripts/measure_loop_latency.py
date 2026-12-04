@@ -155,6 +155,26 @@ def measure_live_loop(
     return result
 
 
+SYSTEM_CONTRACT = "0x8888888888888888888888888888888888888888"
+# Lasna execution debt charged per loop, read on chain in docs/lasna_debt_read_20261203.json.
+LOOP_COST_WEI = 16_487_800_000_000_000
+DEBT_ABI = [{"type": "function", "name": "debt", "stateMutability": "view",
+             "inputs": [{"name": "_contract", "type": "address"}], "outputs": [{"type": "uint256"}]}]
+
+
+def loops_affordable(balance_wei: int, debt_wei: int, cost_wei: int = LOOP_COST_WEI) -> int:
+    """How many more loops the reactive contract can pay for after settling what it already owes."""
+    return max(0, (balance_wei - debt_wei) // cost_wei)
+
+
+def reactive_funding(rpc: str, contract: str) -> tuple[int, int]:
+    """(balance, debt) in wei of the reactive contract on Lasna."""
+    w3 = Web3(Web3.HTTPProvider(rpc))
+    addr = Web3.to_checksum_address(contract)
+    system = w3.eth.contract(address=Web3.to_checksum_address(SYSTEM_CONTRACT), abi=DEBT_ABI)
+    return w3.eth.get_balance(addr), system.functions.debt(addr).call()
+
+
 def _nearest_rank(sorted_values: list[float], pct: float) -> float:
     """Nearest rank percentile: the smallest sample with at least pct percent of samples at or below it."""
     rank = max(1, -(-len(sorted_values) * pct // 100))
@@ -226,7 +246,16 @@ def main() -> int:
 
     output = args.output or Path("docs/live_loop_batch.json")
     runs: list[dict[str, object]] = []
+    lasna_rpc, reactive = os.getenv("REACTIVE_LASNA_RPC_URL"), os.getenv("REACTIVE_CONTRACT")
     for i in range(args.runs):
+        if lasna_rpc and reactive:
+            balance, debt = reactive_funding(lasna_rpc, reactive)
+            if loops_affordable(balance, debt) < 1:
+                # without this check the next run would only show up as a missed callback
+                print(f"stopping before run {i + 1}: the reactive contract holds {balance / 1e18:.4f} REACT "
+                      f"and owes {debt / 1e18:.4f}, short of one loop ({LOOP_COST_WEI / 1e18:.4f}). "
+                      "Fund it and call coverDebt() first.")
+                break
         res = run_once(args.vault_id + i, None)  # own vault id per run, so the per-vault cooldown never fires
         runs.append(res)
         print(f"run {i + 1}/{args.runs}: vault {res['vault_id']} "
@@ -242,6 +271,8 @@ def main() -> int:
             break
         if i + 1 < args.runs:
             time.sleep(args.gap_seconds)
+    if not runs:
+        return 1
     print(json.dumps(batch["summary"], indent=2))
     return 0 if batch["summary"]["callbacks_observed"] == args.runs else 1
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "measure_loop_latency.py"
 spec = importlib.util.spec_from_file_location("measure_loop_latency", SCRIPT)
 assert spec is not None and spec.loader is not None
@@ -49,3 +48,12 @@ def test_missed_callback_is_counted_and_kept_out_of_the_latency() -> None:
 def test_all_missed_gives_no_latency_rather_than_zero() -> None:
     s = mll.summarize_runs([{"callback_observed": False}])
     assert s["callbacks_observed"] == 0 and s["full_loop_latency_seconds"] is None
+
+
+def test_preflight_counts_loops_after_settling_the_debt() -> None:
+    cost = mll.LOOP_COST_WEI
+    # the state read after the 2026-12-03 batch: 0.002431 REACT held, one loop owed
+    assert mll.loops_affordable(2_431_000_000_000_000, cost) == 0
+    assert mll.loops_affordable(cost * 21, cost) == 20
+    assert mll.loops_affordable(cost * 2 - 1, 0) == 1
+    assert mll.loops_affordable(0, cost) == 0

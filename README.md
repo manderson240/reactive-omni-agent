@@ -56,7 +56,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-24 passed
+27 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -127,6 +127,20 @@ Vault `15329` is a miss. The callback was not called because the sentinel's Lasn
 
 Across the five loops with a callback, the callback landed 4 to 9 blocks (median 7) and 1 to 2 s by block timestamps after the origin event. Wall clock is on record for four of them (36410, 15326, 15327, 15328): 1.300 to 2.387 s, median 1.871 s, n=4, and the 2.387 s figure is an upper bound because that run polled every 2 s.
 
+### Every hop on chain, all five loops ([`scripts/trace_hops.py`](scripts/trace_hops.py))
+
+Base Sepolia makes a block every 200 ms (3000 blocks in 600 s), so counting blocks times the loop more finely than whole second timestamps or my polling. `trace_hops.py` reads public RPCs with no key, finds the Lasna transaction for each origin event, and keeps it only if the Lasna receipt's `refTx` field equals the origin hash, so each row below is linked by the chain itself. Output: [`docs/hop_trace.json`](docs/hop_trace.json).
+
+| Vault | Origin (Base Sepolia) | Reactive (Lasna) | Callback (Base Sepolia) | Base blocks | Loop |
+|---|---|---|---|---|---|
+| `36410` | [`0x7a12a51a`](https://sepolia.basescan.org/tx/0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed) | [`0x04c5fe4f`](https://lasna.reactscan.net/tx/0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4) | [`0x316563c1`](https://sepolia.basescan.org/tx/0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9) | 9 | 1.8 s |
+| `14519` | [`0x6c81eaae`](https://sepolia.basescan.org/tx/0x6c81eaaea251d65f6aa89eb4a4d9c49a5fe5b711701c66cc63ff1f44861d25c9) | [`0xcb079734`](https://lasna.reactscan.net/tx/0xcb079734ad9cb6485f55653b7996e5882e0689823bb0cb15e9d5407bddfea1c2) | [`0xdd46a64e`](https://sepolia.basescan.org/tx/0xdd46a64e5fb9a526f1c313fb1a6c60d696fab800fa19d26bcc78cca59e919e08) | 7 | 1.4 s |
+| `15326` | [`0x553b2e8f`](https://sepolia.basescan.org/tx/0x553b2e8f683b1f70850d16c8652bbd5a9369cffb75fa4cbc683b9093c004d39b) | [`0x87ed8b9d`](https://lasna.reactscan.net/tx/0x87ed8b9d1fdeff4469723b3f0c3ace53b3dd41f8b290caac9f7cc0c0f3eaf9a0) | [`0xb443f219`](https://sepolia.basescan.org/tx/0xb443f219ccab13356985d1747b35d62310b5c750e9a058cefb3eb2fedcd52765) | 4 | 0.8 s |
+| `15327` | [`0x810aeb2e`](https://sepolia.basescan.org/tx/0x810aeb2e106486a146333186f1b7c4c012698bcba37f8dfe5d6bc3f4c8d506ff) | [`0xa0957b73`](https://lasna.reactscan.net/tx/0xa0957b736f5a0eb04ca869a9bf33e77deed9df8194af2e3f46eee4c239b3cbf4) | [`0x6c7073a9`](https://sepolia.basescan.org/tx/0x6c7073a90948cd00f5c7227e795d0c54023ff252df7f703991b540b929f306ac) | 7 | 1.4 s |
+| `15328` | [`0x69d58148`](https://sepolia.basescan.org/tx/0x69d58148c3cd010da12609f23eccac05dc90b1c6b16f92e60ddf321394abffe5) | [`0x2c64c2b1`](https://lasna.reactscan.net/tx/0x2c64c2b134d818c1e368e9543ed1b01f03d050b5aa62e58387bc26ae14e34e68) | [`0x2f904789`](https://sepolia.basescan.org/tx/0x2f904789ca8a90d8d75f0dc00a1b72a07cf6eff5a6d032c0c8294055a178c634) | 5 | 1.0 s |
+
+The callback landed 0.8 to 1.8 s after the origin event, median 1.4 s (n=5), at 0.2 s resolution. For vault `15329` no Lasna transaction refers to the origin event, which matches the debt stop in Limits: `react()` never ran. I do not split the time between the two legs. Lasna stamps two of the reactive transactions one second earlier than the origin block, so the two chains' whole second clocks disagree by up to a second, which is as large as the legs themselves.
+
 Prior warm-up callback proof (`callbackNonce: 1`): Lasna `0x4a93ad5a5c9fca76fc25bf5aa76c5aa71c5595aa9776335c9ce4868d928de27f` -> Base Sepolia block `66072443` `0xf5954b572f4154e429acee282cc1da0a03750650c6b82eba713d461412da4e73`. On-chain counters match `alertsProcessed = 2`, `callbacksTriggered = 2`, and `totalRebalances = 2`.
 
 ```bash
@@ -139,7 +153,7 @@ bash scripts/deploy_and_verify.sh
 
 ```bash
 ~/.foundry/bin/forge test      # 16 Foundry Omni tests, 256 fuzz runs
-uv run pytest -q               # 24 passed
+uv run pytest -q               # 27 passed
 ```
 
 Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing with no key in the source, and the receipt + live loop checks above.
@@ -148,7 +162,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 
 ## Limits
 
-- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (each loop charged exactly 0.0164878 REACT, traced block by block on Lasna in `docs/lasna_debt_read_20261203.json`: two loops were paid from the 0.0354 REACT left after `coverDebt()`, and the third left 0.0164878 owed against 0.0024 remaining). When the debt is larger than the contract's balance the system stops calling `react()`, so the alert waits until someone funds the contract and calls `coverDebt()`. `--runs` stops at the first missed callback for this reason. The fifth loop of the 2026-12-03 batch (vault `15329`) was that miss.
+- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (each loop charged exactly 0.0164878 REACT, traced block by block on Lasna in `docs/lasna_debt_read_20261203.json`: two loops were paid from the 0.0354 REACT left after `coverDebt()`, and the third left 0.0164878 owed against 0.0024 remaining). When the debt is larger than the contract's balance the system stops calling `react()`, so the alert waits until someone funds the contract and calls `coverDebt()`. `--runs` now reads the contract's balance and debt on Lasna before each run and stops before a loop it cannot pay for (`loops_affordable` in `scripts/measure_loop_latency.py`), and it still stops at the first missed callback. The fifth loop of the 2026-12-03 batch (vault `15329`) was that miss.
 - Cooldown enforcement inside `ReactiveRiskSentinel` is verified with Foundry `vm.warp` (`test_reactive_sentinel_timestamp_cooldown_blocks_burst_and_allows_after_expiry`). Live Lasna tests exercised distinct vaults without hitting a burst cooldown.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, while `ReactiveRiskSentinel` emits only the nonce-protected `executeDefensiveActionWithNonce` path.
 - The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof. The key comes from `SENTINEL_HMAC_KEY`, or a random key per run.
