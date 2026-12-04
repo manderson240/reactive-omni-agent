@@ -94,6 +94,12 @@ def lasna_tx_for(origin_hash: str, origin_ts: int) -> dict | None:
     return None
 
 
+def lasna_block_seconds(center: int, span: int = 20_000) -> float:
+    """Mean Lasna block time over 2*span blocks around center, by block counting like the Base side."""
+    a, b = center - span, center + span
+    return round((block_time(LASNA_RPC, b) - block_time(LASNA_RPC, a)) / (b - a), 4)
+
+
 def committed_loops() -> list[dict]:
     docs = ROOT / "docs"
     first = json.loads((docs / "live_loop_evidence.json").read_text())
@@ -128,13 +134,17 @@ def trace(loop: dict) -> dict:
 
 def main() -> None:
     rows = [trace(loop) for loop in committed_loops()]
+    lasna_blocks = [r["lasna_block"] for r in rows if r["lasna_tx_hash"]]
+    lasna_seconds = lasna_block_seconds(sorted(lasna_blocks)[len(lasna_blocks) // 2])
     out = {
         "base_rpc": BASE_RPC,
         "lasna_rpc": LASNA_RPC,
         "base_block_seconds": BASE_BLOCK_SECONDS,
+        "lasna_block_seconds": lasna_seconds,
         "note": "lasna_tx_hash is the Lasna transaction whose receipt refTx equals origin_tx_hash. "
         "Leg splits use whole second block timestamps. loop_seconds_from_base_blocks counts "
-        "200 ms Base Sepolia blocks from the origin event to the callback.",
+        "200 ms Base Sepolia blocks from the origin event to the callback. lasna_block_seconds "
+        "is the mean over 40000 Lasna blocks around the median loop's Lasna block.",
         "loops": rows,
     }
     path = ROOT / "docs" / "hop_trace.json"

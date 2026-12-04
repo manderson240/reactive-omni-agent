@@ -44,3 +44,17 @@ def test_stated_block_timed_loop_recomputes() -> None:
     assert (text, med) == ("0.8 to 1.8 s", "median 1.4 s (n=5)")
     for page in (README, BUIDL):
         assert text in page and med in page and "refTx" in page
+
+
+def test_floor_and_median_interval_recompute() -> None:
+    loops = sorted(r["loop_seconds_from_base_blocks"] for r in TRACE["loops"] if r["lasna_tx_hash"])
+    n, lasna, base = len(loops), TRACE["lasna_block_seconds"], TRACE["base_block_seconds"]
+    coverage = 1 - 2 * 0.5**n
+    average_floor, worst_floor = lasna / 2 + base, lasna + base
+    sentence = (
+        f"the range {loops[0]} to {loops[-1]} s is also a {coverage:.0%} confidence interval for the median"
+    )
+    assert sentence in README
+    assert f"measures Lasna at {lasna} s per block" in README
+    assert f"cost {average_floor:.2f} s on average and {worst_floor:.2f} s at worst" in README
+    assert f"My median sits {loops[n // 2] - average_floor:.2f} s above the average floor" in README

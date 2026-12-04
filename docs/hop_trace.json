@@ -2,7 +2,8 @@
   "base_rpc": "https://sepolia.base.org",
   "lasna_rpc": "https://lasna-rpc.rnk.dev/",
   "base_block_seconds": 0.2,
-  "note": "lasna_tx_hash is the Lasna transaction whose receipt refTx equals origin_tx_hash. Leg splits use whole second block timestamps. loop_seconds_from_base_blocks counts 200 ms Base Sepolia blocks from the origin event to the callback.",
+  "lasna_block_seconds": 1.0884,
+  "note": "lasna_tx_hash is the Lasna transaction whose receipt refTx equals origin_tx_hash. Leg splits use whole second block timestamps. loop_seconds_from_base_blocks counts 200 ms Base Sepolia blocks from the origin event to the callback. lasna_block_seconds is the mean over 40000 Lasna blocks around the median loop's Lasna block.",
   "loops": [
     {
       "vault_id": 36410,

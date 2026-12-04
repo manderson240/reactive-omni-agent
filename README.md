@@ -56,7 +56,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-27 passed
+28 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -139,7 +139,11 @@ Base Sepolia makes a block every 200 ms (3000 blocks in 600 s), so counting bloc
 | `15327` | [`0x810aeb2e`](https://sepolia.basescan.org/tx/0x810aeb2e106486a146333186f1b7c4c012698bcba37f8dfe5d6bc3f4c8d506ff) | [`0xa0957b73`](https://lasna.reactscan.net/tx/0xa0957b736f5a0eb04ca869a9bf33e77deed9df8194af2e3f46eee4c239b3cbf4) | [`0x6c7073a9`](https://sepolia.basescan.org/tx/0x6c7073a90948cd00f5c7227e795d0c54023ff252df7f703991b540b929f306ac) | 7 | 1.4 s |
 | `15328` | [`0x69d58148`](https://sepolia.basescan.org/tx/0x69d58148c3cd010da12609f23eccac05dc90b1c6b16f92e60ddf321394abffe5) | [`0x2c64c2b1`](https://lasna.reactscan.net/tx/0x2c64c2b134d818c1e368e9543ed1b01f03d050b5aa62e58387bc26ae14e34e68) | [`0x2f904789`](https://sepolia.basescan.org/tx/0x2f904789ca8a90d8d75f0dc00a1b72a07cf6eff5a6d032c0c8294055a178c634) | 5 | 1.0 s |
 
-The callback landed 0.8 to 1.8 s after the origin event, median 1.4 s (n=5), at 0.2 s resolution. This is my headline latency. It runs from the block that holds the origin event to the block that holds the callback, so it leaves out the time to submit the origin transaction and is a floor, which is why the wall clock figures in the batch section run higher. For vault `15329` the trace finds no Callback log from the system contract for the origin event, which matches the debt stop in Limits. Rerun `python3 scripts/trace_hops.py` to check every row against the public RPCs. The tests only check that this README matches the committed JSON. I do not split the time between the two legs. Lasna stamps two of the reactive transactions one second earlier than the origin block, so the two chains' whole second clocks disagree by up to a second, which is as large as the legs themselves.
+The callback landed 0.8 to 1.8 s after the origin event, median 1.4 s (n=5), at 0.2 s resolution. This is my headline latency. It runs from the block that holds the origin event to the block that holds the callback, so it leaves out the time to submit the origin transaction and is a floor, which is why the wall clock figures in the batch section run higher. For vault `15329` the trace finds no Callback log from the system contract for the origin event, which matches the debt stop in Limits. With five loops the range 0.8 to 1.8 s is also a 94% confidence interval for the median that assumes nothing about the distribution (the chance that all five land on one side of the true median is 2 x 0.5^5 = 6.25%). I report no p95 at n=5, since it would just be the slowest loop.
+
+How close is that to what the chains allow? Reactive can only act in the next Lasna block after the origin event, and the callback then needs at least one 200 ms Base block. The trace measures Lasna at 1.0884 s per block over 40000 blocks, so the wait for the next Lasna block averages half of that. The two chains alone therefore cost 0.74 s on average and 1.29 s at worst. My median sits 0.66 s above the average floor, and the fastest loop (0.8 s) is near it. What is left is Reactive observing the Base block and relaying the callback, which a contract cannot speed up.
+
+Rerun `python3 scripts/trace_hops.py` to check every row against the public RPCs. The tests only check that this README matches the committed JSON. I do not split the time between the two legs. Lasna stamps two of the reactive transactions one second earlier than the origin block, so the two chains' whole second clocks disagree by up to a second, which is as large as the legs themselves.
 
 Prior warm-up callback proof (`callbackNonce: 1`): Lasna `0x4a93ad5a5c9fca76fc25bf5aa76c5aa71c5595aa9776335c9ce4868d928de27f` -> Base Sepolia block `66072443` `0xf5954b572f4154e429acee282cc1da0a03750650c6b82eba713d461412da4e73`. On-chain counters match `alertsProcessed = 2`, `callbacksTriggered = 2`, and `totalRebalances = 2`.
 
@@ -153,7 +157,7 @@ bash scripts/deploy_and_verify.sh
 
 ```bash
 ~/.foundry/bin/forge test      # 16 Foundry Omni tests, 256 fuzz runs
-uv run pytest -q               # 27 passed
+uv run pytest -q               # 28 passed
 ```
 
 Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing with no key in the source, and the receipt + live loop checks above.
