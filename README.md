@@ -13,7 +13,7 @@ A collateral guard on Base Sepolia. The callback block lands a median 0.9 s (p95
 | Execution | Three contracts live, two on Base Sepolia and the sentinel on Lasna. 20 of 20 callbacks landed in one batch, see [the goals table](#goals-for-the-every-second-counts-track) and [every hop on chain](#every-hop-on-chain-all-25-landed-latency-loops-scriptstrace_hopspy). |
 | Integration | `ReactiveRiskSentinel` uses `reactive-lib-omni`, `SYSTEM.subscribe` and `requestCallbackV_1_0`. The guard accepts only the callback proxy and the sentinel's RVM id. |
 | Usefulness | Median 0.9 s (p95 1.6 s) from the alert block to the callback block, with no keeper, and a per vault cooldown shown on live blocks. |
-| Craft | 16 Foundry tests, 35 pytest tests, and tests that re-read every latency number in this README from the committed records. |
+| Craft | 16 Foundry tests, 35 pytest tests, and tests that re-read every latency number in this README from the committed records. All three contracts are source verified on Sourcify, see [Deployed Contracts](#deployed-contracts). |
 
 Check it on chain in a minute, read only, with Foundry's `cast`:
 
@@ -133,6 +133,8 @@ Both chains are deployed and verified on-chain using [`reactive-lib-omni`](lib/r
 | `OriginRiskEmitter` | Base Sepolia (`84532`) | [`0x70531feea78c72b49f9c7cc593c78cbff84ad40b`](https://sepolia.basescan.org/address/0x70531feea78c72b49f9c7cc593c78cbff84ad40b) | `0x6122ab84c983b760b4a639392c8398baa803570cc95c00d18cb80a271e4ed434` |
 | `ReactiveRiskSentinel` (Omni) | Reactive Lasna (`5318007`) | [`0x18e89df53AD83eC26bB918a2c2357a648326d72b`](https://lasna.reactscan.net/address/0x18e89df53ad83ec26bb918a2c2357a648326d72b) | `0x032ce83680fff037ad1ea208e20b7b1e0ecf13359830a97876f61880c47bfb11` |
 | `DestinationLiquidatorGuard` (Omni) | Base Sepolia (`84532`) | [`0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90`](https://sepolia.basescan.org/address/0x80b6b15189fee9015cb1395f7c6448b6a9661e90) | `0x436f03549ecb9d5eacd20858c14e2debcb4200d00030d0740a4c617ed94f54ec` |
+
+The source of all three is verified on Sourcify: the guard ([exact match](https://repo.sourcify.dev/84532/0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90)) and the sentinel on Lasna ([exact match](https://repo.sourcify.dev/5318007/0x18e89df53AD83eC26bB918a2c2357a648326d72b)) match byte for byte, including metadata. The origin emitter ([match](https://repo.sourcify.dev/84532/0x70531FEeA78c72B49f9C7CC593c78cbff84AD40b)) matches its bytecode, but its metadata hash differs from my current build.
 
 *(Initial legacy `reactive-lib` pre-Omni deployment records on Base Sepolia guard `0xcb5f879b266c8ad4b6cbc79608801d4249554d97` tx `0x01da6c566e036598ccb4b2b97d4f2226f0cf4899964813493e9e002803457e81` and Lasna sentinel `0x683f503060578716023d4fd44f82616434c6fc4a` are preserved in [`docs/reactive_omni_feedback_report.md`](docs/reactive_omni_feedback_report.md).)*
 
