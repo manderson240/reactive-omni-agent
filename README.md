@@ -4,7 +4,28 @@ A collateral guard on Base Sepolia. The callback block lands a median 0.9 s (p95
 
 ![Reactive Omni Sentinel Architecture](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/architecture_diagram.png)
 
-[Demo video (2m 24s)](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
+[Demo video (2m 38s)](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
+
+### For judges
+
+| Criterion | Where the evidence is |
+| --- | --- |
+| Execution | Three contracts live, two on Base Sepolia and the sentinel on Lasna. 20 of 20 callbacks landed in one batch, see [the goals table](#goals-for-the-every-second-counts-track) and [every hop on chain](#every-hop-on-chain-all-25-landed-latency-loops-scriptstrace_hopspy). |
+| Integration | `ReactiveRiskSentinel` uses `reactive-lib-omni`, `SYSTEM.subscribe` and `requestCallbackV_1_0`. The guard accepts only the callback proxy and the sentinel's RVM id. |
+| Usefulness | Median 0.9 s (p95 1.6 s) from the alert block to the callback block, with no keeper, and a per vault cooldown shown on live blocks. |
+| Craft | 16 Foundry tests, 35 pytest tests, and tests that re-read every latency number in this README from the committed records. |
+
+Check it on chain in a minute, read only, with Foundry's `cast`:
+
+```bash
+# Lasna: alerts the sentinel handled and callbacks it sent (one alert was skipped by the cooldown)
+cast call 0x18e89df53AD83eC26bB918a2c2357a648326d72b "alertsProcessed()(uint256)" --rpc-url https://lasna-rpc.rnk.dev/
+cast call 0x18e89df53AD83eC26bB918a2c2357a648326d72b "callbacksTriggered()(uint256)" --rpc-url https://lasna-rpc.rnk.dev/
+# Base Sepolia: actions the guard accepted, which should equal callbacksTriggered
+cast call 0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90 "totalRebalances()(uint256)" --rpc-url https://sepolia.base.org
+```
+
+On 2026-12-05 these returned 29, 28 and 28. The numbers grow if I run more loops.
 
 An origin contract (`OriginRiskEmitter`, restricted with `onlyGuardian`) emits `CollateralRatioAlert`. A Reactive Omni contract (`ReactiveRiskSentinel`, built on `reactive-lib-omni` with `SYSTEM = 0x8888...` and `onlySystem`) checks `currentRatio < minRatio`, enforces per-vault `block.timestamp` cooldowns, increments a monotonic `callbackNonce`, and calls `SYSTEM.requestCallbackV_1_0` targeting `executeDefensiveActionWithNonce` on `DestinationLiquidatorGuard` (`onlyServiceProvider` + `onlyCallbackSender` + `processedActionIds` replay protection). Off-chain, `reactive_sentinel` runs AI triage (`--live-ai`) gated by a deterministic invariant checker (`verify_risk_event`) and turnkey cross-chain deployment + chunked latency measurement scripts (`scripts/deploy_and_verify.sh`, `scripts/measure_loop_latency.py`).
 
@@ -243,6 +264,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 - The live cooldown burst is one run of three alerts on one vault. Foundry `vm.warp` tests cover the same logic across more cases.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, while `ReactiveRiskSentinel` emits only the nonce-protected `executeDefensiveActionWithNonce` path.
 - The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof. The key comes from `SENTINEL_HMAC_KEY`, or a random key per run.
+- The guard records each defensive action and emits `RebalanceExecuted`. It does not move collateral in a lending protocol yet. A repay adapter for a testnet lending pool is the next step, and the latency numbers above stop at the callback.
 - Live AI triage needs an OpenAI-compatible endpoint. If it fails, the deterministic invariant result is used.
 
 ---
@@ -261,7 +283,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 - Architecture diagram (`2560x1440`): [`docs/architecture_diagram.png`](docs/architecture_diagram.png)
 - Verification output screenshot (`1600x900`): [`docs/verification_screenshot.png`](docs/verification_screenshot.png)
 - Feedback report: [`docs/reactive_omni_feedback_report.md`](docs/reactive_omni_feedback_report.md)
-- Pitch walkthrough video (`143.8 s` (2m 24s), `2560x1440` H.264/AAC, under the 3 minute limit): [`docs/reactive_omni_pitch_demo.mp4`](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
+- Pitch walkthrough video (`157.9 s` (2m 38s), `2560x1440` H.264/AAC, under the 3 minute limit): [`docs/reactive_omni_pitch_demo.mp4`](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4)
 - Built during the event: the buildathon started 2026-11-05 and the first commit is 2026-11-26 (`git log --reverse`). All code is from that window.
 - Submission form text: [`BUIDL_SUBMISSION.md`](BUIDL_SUBMISSION.md)
 

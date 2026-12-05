@@ -32,7 +32,7 @@ Mike Anderson
 ### Links
 - GitHub: https://github.com/manderson240/reactive-omni-agent
 - Logo (`1024x1024`): https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_logo.png
-- Demo video (2m 24s, 143.8 s, under 3m limit): https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4
+- Demo video (2m 38s, 157.9 s, under 3m limit): https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/reactive_omni_pitch_demo.mp4
 - Feedback report: https://github.com/manderson240/reactive-omni-agent/blob/main/docs/reactive_omni_feedback_report.md
 
 ### Contact
@@ -100,6 +100,7 @@ The buildathon started 2026-11-05. The first commit is 2026-11-26 (`git log --re
 - Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (read on chain after the batch, `docs/lasna_debt_read_20261203.json`). REACT sent with `depositTo` on the system contract goes into the sentinel's reserves and pays the debt. When the debt exceeds what it has, the system stops calling `react()` until it is funded, which is why my 2026-12-03 batch stopped at a missed callback on its fourth run. The batch script now checks the balance, the reserves and the debt before each run and stops before a loop it cannot pay for.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, and `ReactiveRiskSentinel` only emits the nonce path.
 - The HMAC receipt is signed off-chain and is not an on-chain proof.
+- The guard records each defensive action and emits `RebalanceExecuted`. It does not move collateral in a lending protocol yet. A repay adapter for a testnet lending pool is the next step, and the latency numbers stop at the callback.
 
 ### Future roadmap
 1. **Unichain Sepolia Hook Integration**: Connect `DestinationLiquidatorGuard` callbacks to a Unichain Sepolia hook so cross-chain collateral alerts can trigger atomic liquidity rebalancing or swap-pause guards.
