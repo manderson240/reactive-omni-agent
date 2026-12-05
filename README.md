@@ -68,7 +68,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-34 passed
+35 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -212,6 +212,10 @@ For vault `15329` the trace finds no Callback log from the system contract for t
 
 I compared the batch with the floor the two chains allow. I assume Reactive acts in the next Lasna block after the origin event, and the callback then needs at least one 200 ms Base block. The whole second timestamps cannot confirm the first part. I measured Lasna at 1.0872 s per block over the 40000 blocks ending at block 9991045, so the wait for the next Lasna block averages half of that. The two chains alone therefore cost 0.74 s on average and 1.29 s when a full Lasna slot passes. The batch median sits 0.16 s above the average floor. Five loops took 0.6 s, under the average floor, which happens when the next Lasna block comes soon after the event. The hard floor is one Base block, 0.2 s. I have not measured what makes up the rest. It includes up to 0.2 s of Base block rounding and whatever Reactive spends observing the event and relaying the callback.
 
+### Why this needs Omni
+
+The organizer's page says the previous Reactive version ran on about 7 s blocks. I did not run a loop on it, so this is the floor arithmetic above with 7 s in place of my measured 1.0872 s, an estimate and not a measurement. Waiting for the next 7 s block averages 3.5 s, so the two chains alone would cost 3.7 s on average and 7.2 s when a full slot passes. That average is 18.5 Base Sepolia blocks, where my batch took a median of 4.5 blocks and at most 9. All 20 loops in the batch, the slowest at 1.8 s, finished before that average floor. For a collateral guard each 200 ms Base block between the alert and the callback is a block in which the position can be liquidated first.
+
 Run `python3 scripts/trace_hops.py --check` to rederive every row and the Lasna block time from the public RPCs. It exits 1 if anything differs from the committed JSON. The tests only check that this README matches the committed JSON. I do not split the time between the two legs. Lasna stamps 17 of the 25 reactive transactions one second earlier than the origin block, so the two chains' whole second clocks disagree by up to a second, which is as large as the legs themselves.
 
 Prior warm-up callback proof (`callbackNonce: 1`): Lasna `0x4a93ad5a5c9fca76fc25bf5aa76c5aa71c5595aa9776335c9ce4868d928de27f` -> Base Sepolia block `66072443` `0xf5954b572f4154e429acee282cc1da0a03750650c6b82eba713d461412da4e73`. On-chain counters match `alertsProcessed = 2`, `callbacksTriggered = 2`, and `totalRebalances = 2`.
@@ -226,7 +230,7 @@ bash scripts/deploy_and_verify.sh
 
 ```bash
 ~/.foundry/bin/forge test      # 16 Foundry Omni tests, 256 fuzz runs
-uv run pytest -q               # 34 passed
+uv run pytest -q               # 35 passed
 ```
 
 Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1_0` payload checks, cooldowns, nonces, access control, and `onlyServiceProvider` + `onlyCallbackSender` guard replay rejection using a mock `0x8888...` system contract. Pytest covers the invariant checker, the model gate with a mocked endpoint, attestation signing with no key in the source, and the receipt + live loop checks above.

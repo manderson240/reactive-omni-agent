@@ -138,3 +138,16 @@ def test_per_loop_cost_recomputes_from_the_debt_read() -> None:
     assert f"{owed / 1e18:.7f}" == "0.0164878"
     for page in (README, BUIDL):
         assert "about 0.0165 REACT" in page and "lasna_debt_read_20261203.json" in page
+
+
+def test_legacy_block_time_estimate_recomputes() -> None:
+    legacy, base = 7.0, TRACE["base_block_seconds"]
+    runs = NEW["runs"]
+    blocks = sorted(r["onchain_blocks"] for r in runs)
+    secs = [r["loop_seconds_from_base_blocks"] for r in TRACE["loops"] if r["lasna_tx_hash"] and r["batch"] == BATCH_NAME]
+    avg, worst = legacy / 2 + base, legacy + base
+    assert f"would cost {avg:.1f} s on average and {worst:.1f} s when a full slot passes" in README
+    assert f"That average is {avg / base:.1f} Base Sepolia blocks" in README
+    assert f"median of {statistics.median(blocks):g} blocks and at most {blocks[-1]}" in README
+    assert max(secs) < avg and f"All {len(secs)} loops in the batch, the slowest at {max(secs):.1f} s" in README
+    assert f"gives an average floor of {avg:.1f} s, above every loop in my batch" in BUIDL
