@@ -56,7 +56,7 @@ Ran 16 tests for test/ReactiveRiskSentinel.t.sol:ReactiveRiskSentinelTest
 Suite result: ok. 16 passed, 0 failed, 0 skipped
 
 $ uv run pytest -q
-28 passed
+34 passed
 
 $ REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 [2] Ingesting Risk Event: 'evt-vault-101-margin-call'
@@ -115,19 +115,18 @@ The callback landed 9 blocks after the origin event, 2 s apart by block timestam
 
 ### Goals for the Every Second Counts track
 
-I set these before the 2026-12-05 batch ran. `python3 scripts/check_goals.py` recomputes the table from the committed JSON and exits 1 if a goal is missed. I set no latency threshold, because one picked after seeing the numbers would prove nothing.
+These are the goals I had in mind for the batch. They were first committed together with its results, so they are not pre-registered. `python3 scripts/check_goals.py` recomputes the table from the committed JSON and exits 1 if a goal is missed. I set no latency threshold, because one picked after seeing the numbers would prove nothing.
 
 | Goal | Measured | Met |
 | --- | --- | --- |
-| At least 20 landed loops in one batch | 20 of 20 | yes |
+| At least 20 landed loops in one batch, median and p95 reported | 20 of 20, median 0.9 s, p95 1.6 s | yes |
 | No missed callback in that batch | 0 missed | yes |
-| Median and p95 reported for that batch | median 0.9 s, p95 1.6 s | yes |
-| Every landed loop linked to its Lasna tx by refTx | 25 of 25 | yes |
-| Cooldown shown on live Lasna blocks | 3 alerts, 2 callbacks | yes |
+| Every landed latency loop linked to its Lasna tx by refTx | 25 of 25 | yes |
+| Cooldown shown on live Lasna blocks | 3 alerts, 2 callbacks, second alert skipped | yes |
 
 ### 20 loop batch, 2026-12-05
 
-`uv run python scripts/measure_loop_latency.py --runs 20 --output docs/live_loop_batch_20261205.json` ran one vault per loop, 3 s apart, polling every 0.25 s. All 20 callbacks landed. Raw results are in [`docs/live_loop_batch_20261205.json`](docs/live_loop_batch_20261205.json).
+`uv run python scripts/measure_loop_latency.py --runs 20 --output docs/live_loop_batch_20261205.json` ran one vault per loop with a 3 s pause between loops, polling every 0.25 s. All 20 callbacks landed. Raw results are in [`docs/live_loop_batch_20261205.json`](docs/live_loop_batch_20261205.json).
 
 | Measure (n=20) | Median | p95 | Min | Max |
 |---|---|---|---|---|
@@ -144,7 +143,7 @@ The p95 is by nearest rank, the 19th of 20. The block counted loop is my headlin
 | Alert | Sent | Origin (Base Sepolia) | Callback (Base Sepolia) |
 |---|---|---|---|
 | A | first | [`0x5c92a17d`](https://sepolia.basescan.org/tx/0x5c92a17d75278355d4406bd1b570d330e0badffb61f64c31d8b791dd6bde2f1e) | [`0x3f694c4a`](https://sepolia.basescan.org/tx/0x3f694c4a48107617cdf35ee9b16ee1f99ee5ff0f2b0ecbfbf3502ba26d0d3b2c), 5 blocks |
-| B | right after A's callback, inside the window | [`0xf368d3be`](https://sepolia.basescan.org/tx/0xf368d3be3e4585bb6df572d54fdcedb03aa00acb96a1b74b3d9c3e4def312916) | none |
+| B | 26 s after A, inside the 30 s window | [`0xf368d3be`](https://sepolia.basescan.org/tx/0xf368d3be3e4585bb6df572d54fdcedb03aa00acb96a1b74b3d9c3e4def312916) | none |
 | C | after waiting out the window | [`0x69f4d602`](https://sepolia.basescan.org/tx/0x69f4d60206dfc37ecbbe03a44205c4e15f9e9832e20d2bc407f1087a6a0678a0) | [`0x52811120`](https://sepolia.basescan.org/tx/0x528111202a86a40b32036082de1b123183f5ffba1629f8fe147b884857ae9285), 7 blocks |
 
 `alertsProcessed` rose by 3 and `callbacksTriggered` by 2, so the sentinel saw alert B and chose not to call back.
@@ -163,9 +162,9 @@ Repeat runs on 2026-12-03 with the 0.25 s polling (`uv run python scripts/measur
 
 Vault `15329` is a miss. The callback was not called because the sentinel's Lasna execution debt exceeded its balance, see Limits. The batch stopped there.
 
-Over all 26 loops I ran, 25 callbacks landed. The one miss is vault `15329`.
+Over all 26 latency loops I ran, 25 callbacks landed. The one miss is vault `15329`. The two landed callbacks of the cooldown test are not counted in the latency figures.
 
-### Every hop on chain, all 25 landed loops ([`scripts/trace_hops.py`](scripts/trace_hops.py))
+### Every hop on chain, all 25 landed latency loops ([`scripts/trace_hops.py`](scripts/trace_hops.py))
 
 Base Sepolia makes a block every 200 ms (3000 blocks in 600 s), so counting blocks times the loop more finely than whole second timestamps or my polling. `trace_hops.py` reads public RPCs with no key, finds the Lasna transaction for each origin event, and keeps it only if the Lasna receipt's `refTx` field equals the origin hash, so each row below is linked by the chain itself. Output: [`docs/hop_trace.json`](docs/hop_trace.json).
 
@@ -224,7 +223,7 @@ Foundry covers `onlySystem` enforcement, `SYSTEM.subscribe`, `requestCallbackV_1
 
 ## Limits
 
-- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (each loop charged exactly 0.0164878 REACT, traced block by block on Lasna in `docs/lasna_debt_read_20261203.json`). REACT sent with `depositTo` on the system contract `0x8888...` goes into its `reserves` for the sentinel, and debt is settled from there. Over the 2026-12-05 batch and burst (22 callbacks and one skipped alert) the reserves fell from 0.4235122 to 0.0503357 REACT (`docs/lasna_reserves_read_20261205.json`). When the debt is larger than what the contract has, the system stops calling `react()` until someone funds it. `--runs` reads the balance, the reserves and the debt on Lasna before each run and stops before a loop it cannot pay for (`loops_affordable` in `scripts/measure_loop_latency.py`), and it still stops at the first missed callback. The fourth run of the 2026-12-03 batch (vault `15329`) was a miss of this kind, from before the check existed.
+- Each loop costs the sentinel about 0.0165 REACT of Lasna execution debt (each loop charged exactly 0.0164878 REACT, traced block by block on Lasna in `docs/lasna_debt_read_20261203.json`). REACT sent with `depositTo` on the system contract `0x8888...` goes into its `reserves` for the sentinel, and debt is settled from there. Over the 2026-12-05 batch and burst (22 callbacks and one skipped alert) the reserves fell from 0.4235122 to 0.0503357 REACT (`docs/lasna_reserves_read_20261205.json`), about 0.0170 REACT per callback with the skipped alert folded in. I have not split that drop between the two. When the debt is larger than what the contract has, the system stops calling `react()` until someone funds it. `--runs` reads the balance, the reserves and the debt on Lasna before each run and stops before a loop it cannot pay for (`loops_affordable` in `scripts/measure_loop_latency.py`), and it still stops at the first missed callback. The fourth run of the 2026-12-03 batch (vault `15329`) was a miss of this kind, from before the check existed.
 - The live cooldown burst is one run of three alerts on one vault. Foundry `vm.warp` tests cover the same logic across more cases.
 - `executeDefensiveAction` (no nonce) remains callable by the proxy under `onlyServiceProvider` and `onlyCallbackSender`, while `ReactiveRiskSentinel` emits only the nonce-protected `executeDefensiveActionWithNonce` path.
 - The HMAC receipt is a shared secret signature made off-chain, not an on-chain proof. The key comes from `SENTINEL_HMAC_KEY`, or a random key per run.

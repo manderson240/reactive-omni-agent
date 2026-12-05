@@ -43,9 +43,9 @@ def test_every_callback_is_linked_to_its_origin_by_ref_tx() -> None:
 def test_loop_totals_recompute() -> None:
     landed = [r for r in TRACE["loops"] if r["lasna_tx_hash"]]
     missed = [r["vault_id"] for r in TRACE["loops"] if not r["destination_tx_hash"]]
-    assert f"Over all {len(TRACE['loops'])} loops I ran, {len(landed)} callbacks landed." in README
+    assert f"Over all {len(TRACE['loops'])} latency loops I ran, {len(landed)} callbacks landed." in README
     assert missed == [15329] and "The one miss is vault `15329`." in README
-    assert f"all {len(landed)} landed loops" in README
+    assert f"all {len(landed)} landed latency loops" in README
 
 
 def test_floor_paragraph_recomputes() -> None:
