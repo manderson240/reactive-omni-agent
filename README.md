@@ -1,4 +1,4 @@
-# Reactive Sentinel
+# Reactive Omni Sentinel
 
 A collateral guard on Base Sepolia. The callback block lands a median 0.9 s (p95 1.6 s) after the risk event block over a 20 loop live batch where all 20 callbacks landed, every hop linked on chain, with no keeper to run. Built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (track: *Every Second Counts*).
 
@@ -30,7 +30,19 @@ uv run sentinel
 REACTIVE_MODEL=deepseek-v4.1-flash:cloud uv run sentinel --live-ai
 ```
 
-### Verified test and live AI CLI outputs from my run
+### Configuration
+
+The offline tests and the CLI demo need no configuration. The live scripts read `.env`. Copy [`.env.example`](.env.example) and fill it in. `PRIVATE_KEY` is a burner testnet key. The RPC URLs are `ORIGIN_RPC_URL` and `DEST_RPC_URL` (both Base Sepolia) and `REACTIVE_LASNA_RPC_URL`. `ORIGIN_CONTRACT`, `DESTINATION_CONTRACT` and `REACTIVE_CONTRACT` are written by `scripts/deploy_and_verify.sh`. `REACTIVE_MODEL`, `REACTIVE_BASE_URL` and `REACTIVE_API_KEY` are only for `--live-ai`.
+
+```bash
+uv run python scripts/measure_loop_latency.py --runs 20 --output docs/my_batch.json  # live latency batch
+python3 scripts/check_goals.py          # goals table, exits 1 if a goal is missed
+python3 scripts/trace_hops.py --check   # rebuilds the hop trace from both chains and compares
+```
+
+### Verified outputs from my runs
+
+The screenshot is the 2026-12-05 run of the tests, the goals check and the trace check. The text below is the test run and one live AI CLI run.
 
 ![Reactive Omni Sentinel Verification Output](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/verification_screenshot.png)
 
@@ -103,7 +115,7 @@ Both chains are deployed and verified on-chain using [`reactive-lib-omni`](lib/r
 
 *(Initial legacy `reactive-lib` pre-Omni deployment records on Base Sepolia guard `0xcb5f879b266c8ad4b6cbc79608801d4249554d97` tx `0x01da6c566e036598ccb4b2b97d4f2226f0cf4899964813493e9e002803457e81` and Lasna sentinel `0x683f503060578716023d4fd44f82616434c6fc4a` are preserved in [`docs/reactive_omni_feedback_report.md`](docs/reactive_omni_feedback_report.md).)*
 
-### End-to-End 3-Hop Live Callback Evidence (`vault_id: 36410`, **`2.387 s` full loop**)
+### First live loop, 2026-12-03 (`vault_id: 36410`, `2.387 s` wall clock with 2 s polling)
 
 | Hop | Step | Network | Block | Verified Transaction |
 |---|---|---|---|---|
