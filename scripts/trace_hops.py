@@ -19,6 +19,9 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from loop_ledger import load_loops  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 BASE_RPC = "https://sepolia.base.org"
 LASNA_RPC = "https://lasna-rpc.rnk.dev/"
@@ -96,30 +99,15 @@ def lasna_tx_for(origin_hash: str, origin_ts: int) -> dict | None:
     return None
 
 
-def lasna_block_seconds(center: int, span: int = 20_000) -> float:
-    """Mean Lasna block time over 2*span blocks around center, by block counting like the Base side."""
-    a, b = center - span, center + span
-    return round((block_time(LASNA_RPC, b) - block_time(LASNA_RPC, a)) / (b - a), 4)
-
-
-def committed_loops() -> list[dict]:
-    docs = ROOT / "docs"
-    first = json.loads((docs / "live_loop_evidence.json").read_text())
-    batch = json.loads((docs / "live_loop_batch.json").read_text())["runs"]
-    run14519 = json.loads((docs / "live_loop_run_14519.json").read_text())
-    keys = (
-        "vault_id",
-        "origin_tx_hash",
-        "origin_block",
-        "destination_tx_hash",
-        "destination_block",
-    )
-    return [{k: r[k] for k in keys} for r in [first, run14519, *batch]]
+def lasna_block_seconds(end: int, span: int = 40_000) -> float:
+    """Mean Lasna block time over the span blocks that end at block end, by block counting like the Base side."""
+    return round((block_time(LASNA_RPC, end) - block_time(LASNA_RPC, end - span)) / span, 4)
 
 
 def trace(loop: dict) -> dict:
     origin_ts = block_time(BASE_RPC, loop["origin_block"])
-    row = {**loop, "origin_block_timestamp": origin_ts}
+    keep = ("vault_id", "batch", "origin_tx_hash", "origin_block", "destination_tx_hash", "destination_block")
+    row = {**{k: loop[k] for k in keep}, "origin_block_timestamp": origin_ts}
     hop = lasna_tx_for(loop["origin_tx_hash"], origin_ts)
     row.update(hop or {"lasna_tx_hash": None})
     if loop["destination_block"] is not None:
@@ -135,18 +123,22 @@ def trace(loop: dict) -> dict:
 
 
 def main() -> None:
-    rows = [trace(loop) for loop in committed_loops()]
+    rows = [trace(loop) for loop in load_loops()]
     lasna_blocks = [r["lasna_block"] for r in rows if r["lasna_tx_hash"]]
-    lasna_seconds = lasna_block_seconds(sorted(lasna_blocks)[len(lasna_blocks) // 2])
+    window_end = max(lasna_blocks)
+    lasna_seconds = lasna_block_seconds(window_end)
     out = {
         "base_rpc": BASE_RPC,
         "lasna_rpc": LASNA_RPC,
         "base_block_seconds": BASE_BLOCK_SECONDS,
         "lasna_block_seconds": lasna_seconds,
+        "lasna_window_end_block": window_end,
         "note": "lasna_tx_hash is the Lasna transaction whose receipt refTx equals origin_tx_hash. "
         "Leg splits use whole second block timestamps. loop_seconds_from_base_blocks counts "
         "200 ms Base Sepolia blocks from the origin event to the callback. lasna_block_seconds "
-        "is the mean over 40000 Lasna blocks around the median loop's Lasna block.",
+        "is the mean over the 40000 Lasna blocks ending at lasna_window_end_block, the newest traced loop's "
+        "Lasna block. origin_to_lasna_seconds is often -1 because both chains stamp whole seconds, so the "
+        "split between the two legs is not usable at this resolution.",
         "loops": rows,
     }
     path = ROOT / "docs" / "hop_trace.json"

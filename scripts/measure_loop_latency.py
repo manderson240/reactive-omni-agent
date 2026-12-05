@@ -158,8 +158,9 @@ def measure_live_loop(
 SYSTEM_CONTRACT = "0x8888888888888888888888888888888888888888"
 # Lasna execution debt charged per loop, read on chain in docs/lasna_debt_read_20261203.json.
 LOOP_COST_WEI = 16_487_800_000_000_000
-DEBT_ABI = [{"type": "function", "name": "debt", "stateMutability": "view",
-             "inputs": [{"name": "_contract", "type": "address"}], "outputs": [{"type": "uint256"}]}]
+DEBT_ABI = [{"type": "function", "name": n, "stateMutability": "view",
+             "inputs": [{"name": "_contract", "type": "address"}], "outputs": [{"type": "uint256"}]}
+            for n in ("debt", "reserves")]
 
 
 def loops_affordable(balance_wei: int, debt_wei: int, cost_wei: int = LOOP_COST_WEI) -> int:
@@ -168,11 +169,16 @@ def loops_affordable(balance_wei: int, debt_wei: int, cost_wei: int = LOOP_COST_
 
 
 def reactive_funding(rpc: str, contract: str) -> tuple[int, int]:
-    """(balance, debt) in wei of the reactive contract on Lasna."""
+    """(funds, debt) in wei of the reactive contract on Lasna.
+
+    Funds are the contract's own balance plus what `depositTo` left with the system contract
+    (`reserves`), since the system can charge either.
+    """
     w3 = Web3(Web3.HTTPProvider(rpc))
     addr = Web3.to_checksum_address(contract)
     system = w3.eth.contract(address=Web3.to_checksum_address(SYSTEM_CONTRACT), abi=DEBT_ABI)
-    return w3.eth.get_balance(addr), system.functions.debt(addr).call()
+    funds = w3.eth.get_balance(addr) + system.functions.reserves(addr).call()
+    return funds, system.functions.debt(addr).call()
 
 
 def _nearest_rank(sorted_values: list[float], pct: float) -> float:
@@ -255,9 +261,9 @@ def main() -> int:
             balance, debt = reactive_funding(lasna_rpc, reactive)
             if loops_affordable(balance, debt) < 1:
                 # without this check the next run would only show up as a missed callback
-                print(f"stopping before run {i + 1}: the reactive contract holds {balance / 1e18:.4f} REACT "
+                print(f"stopping before run {i + 1}: the reactive contract has {balance / 1e18:.4f} REACT "
                       f"and owes {debt / 1e18:.4f}, short of one loop ({LOOP_COST_WEI / 1e18:.4f}). "
-                      "Fund it and call coverDebt() first.")
+                      "Fund it with depositTo(contract) on the system contract first.")
                 break
         res = run_once(args.vault_id + i, None)  # own vault id per run, so the per-vault cooldown never fires
         runs.append(res)

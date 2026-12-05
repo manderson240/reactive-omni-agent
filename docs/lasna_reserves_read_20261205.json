@@ -1,0 +1,17 @@
+{
+  "system_contract": "0x8888888888888888888888888888888888888888",
+  "reactive_contract": "0x18e89df53AD83eC26bB918a2c2357a648326d72b",
+  "deposit_tx": "0xe59c1fea7626908ec4294dde03862970ec5ec22696b363429d28411db2d8fc8e",
+  "deposit_wei": 440000000000000000,
+  "commands": [
+    "cast call 0x8888888888888888888888888888888888888888 'reserves(address)(uint256)' 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/ --block <block>",
+    "cast call 0x8888888888888888888888888888888888888888 'debt(address)(uint256)' 0x18e89df53AD83eC26bB918a2c2357a648326d72b --rpc-url https://lasna-rpc.rnk.dev/ --block <block>"
+  ],
+  "reads": [
+    {"block": 9990878, "note": "before the deposit", "reserves_wei": 0},
+    {"block": 9990879, "note": "deposit block, debt of one loop settled from the deposit", "reserves_wei": 423512200000000000, "debt_wei": 0},
+    {"block": 10007454, "note": "after the 20 loop batch and the cooldown burst", "reserves_wei": 50335700000000000, "debt_wei": 0}
+  ],
+  "callbacks_between_reads": 22,
+  "skipped_alerts_between_reads": 1
+}

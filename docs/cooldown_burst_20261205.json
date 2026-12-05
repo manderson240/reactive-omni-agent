@@ -1,0 +1,71 @@
+{
+  "sentinel": "0x18e89df53AD83eC26bB918a2c2357a648326d72b",
+  "vault_id": 266664,
+  "cooldown_seconds": 30,
+  "counters_before": {
+    "alertsProcessed": 26,
+    "callbacksTriggered": 26,
+    "cooldownSeconds": 30
+  },
+  "counters_after": {
+    "alertsProcessed": 29,
+    "callbacksTriggered": 28,
+    "cooldownSeconds": 30
+  },
+  "alerts_processed_delta": 3,
+  "callbacks_triggered_delta": 2,
+  "alerts": {
+    "A_first": {
+      "timestamp_utc": "2026-12-05T10:31:07.563746+00:00",
+      "origin_chain_id": 84532,
+      "destination_chain_id": 84532,
+      "origin_contract": "0x70531FEeA78c72B49f9C7CC593c78cbff84AD40b",
+      "destination_contract": "0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90",
+      "vault_id": 266664,
+      "origin_tx_hash": "0x5c92a17d75278355d4406bd1b570d330e0badffb61f64c31d8b791dd6bde2f1e",
+      "origin_block": 67723989,
+      "origin_confirm_seconds": 0.409,
+      "destination_tx_hash": "0x3f694c4a48107617cdf35ee9b16ee1f99ee5ff0f2b0ecbfbf3502ba26d0d3b2c",
+      "destination_block": 67723994,
+      "full_loop_latency_seconds": 1.325,
+      "onchain_blocks": 5,
+      "onchain_seconds": 1,
+      "callback_observed": true
+    },
+    "B_inside_cooldown": {
+      "timestamp_utc": "2026-12-05T10:31:33.436442+00:00",
+      "origin_chain_id": 84532,
+      "destination_chain_id": 84532,
+      "origin_contract": "0x70531FEeA78c72B49f9C7CC593c78cbff84AD40b",
+      "destination_contract": "0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90",
+      "vault_id": 266664,
+      "origin_tx_hash": "0xf368d3be3e4585bb6df572d54fdcedb03aa00acb96a1b74b3d9c3e4def312916",
+      "origin_block": 67723998,
+      "origin_confirm_seconds": 0.249,
+      "destination_tx_hash": null,
+      "destination_block": null,
+      "full_loop_latency_seconds": null,
+      "onchain_blocks": null,
+      "onchain_seconds": null,
+      "callback_observed": false
+    },
+    "C_after_cooldown": {
+      "timestamp_utc": "2026-12-05T10:32:10.774859+00:00",
+      "origin_chain_id": 84532,
+      "destination_chain_id": 84532,
+      "origin_contract": "0x70531FEeA78c72B49f9C7CC593c78cbff84AD40b",
+      "destination_contract": "0x80B6B15189fEe9015Cb1395f7c6448B6a9661E90",
+      "vault_id": 266664,
+      "origin_tx_hash": "0x69f4d60206dfc37ecbbe03a44205c4e15f9e9832e20d2bc407f1087a6a0678a0",
+      "origin_block": 67724302,
+      "origin_confirm_seconds": 0.369,
+      "destination_tx_hash": "0x528111202a86a40b32036082de1b123183f5ffba1629f8fe147b884857ae9285",
+      "destination_block": 67724309,
+      "full_loop_latency_seconds": 1.928,
+      "onchain_blocks": 7,
+      "onchain_seconds": 1,
+      "callback_observed": true
+    }
+  },
+  "passed": true
+}

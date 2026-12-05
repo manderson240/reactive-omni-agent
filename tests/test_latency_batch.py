@@ -57,3 +57,40 @@ def test_preflight_counts_loops_after_settling_the_debt() -> None:
     assert mll.loops_affordable(cost * 21, cost) == 20
     assert mll.loops_affordable(cost * 2 - 1, 0) == 1
     assert mll.loops_affordable(0, cost) == 0
+
+
+def test_preflight_counts_reserves_left_by_deposit_to(monkeypatch) -> None:
+    # depositTo credits the system contract's reserves, not the contract's own balance.
+    # The 2026-12-05 state: 0.002431 REACT held, 0.4235122 REACT in reserves, no debt.
+    class Call:
+        def __init__(self, value: int) -> None:
+            self.value = value
+
+        def call(self) -> int:
+            return self.value
+
+    class Functions:
+        def debt(self, _addr: str) -> Call:
+            return Call(0)
+
+        def reserves(self, _addr: str) -> Call:
+            return Call(423_512_200_000_000_000)
+
+    class Eth:
+        def get_balance(self, _addr: str) -> int:
+            return 2_431_000_000_000_000
+
+        def contract(self, **_kw: object) -> object:
+            return type("C", (), {"functions": Functions()})()
+
+    class FakeWeb3:
+        HTTPProvider = staticmethod(lambda _url: None)
+        to_checksum_address = staticmethod(lambda a: a)
+
+        def __init__(self, _provider: object) -> None:
+            self.eth = Eth()
+
+    monkeypatch.setattr(mll, "Web3", FakeWeb3)
+    funds, debt = mll.reactive_funding("rpc", "0x18e89df53AD83eC26bB918a2c2357a648326d72b")
+    assert (funds, debt) == (425_943_200_000_000_000, 0)
+    assert mll.loops_affordable(funds, debt) == 25
