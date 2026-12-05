@@ -1,6 +1,6 @@
 # Reactive Omni Sentinel
 
-A collateral guard on Base Sepolia. The callback block lands a median 0.9 s (p95 1.6 s) after the risk event block over a 20 loop live batch where all 20 callbacks landed, every hop linked on chain, with no keeper to run. Built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (track: *Every Second Counts*).
+A collateral guard on Base Sepolia. The callback block lands a median 0.9 s (p95 1.6 s) after the risk event block, counted in Base Sepolia block time (1.4 s median wall clock from sending the origin tx), over a 20 loop live batch where all 20 callbacks landed, every hop linked on chain, with no keeper to run. Built on Reactive Network for the [Reactive Omni Buildathon on DoraHacks (#2472)](https://dorahacks.io/hackathon/reactive-omni-buildathon/detail) (track: *Every Second Counts*).
 
 ![Reactive Omni Sentinel Architecture](https://raw.githubusercontent.com/manderson240/reactive-omni-agent/main/docs/architecture_diagram.png)
 
@@ -12,7 +12,7 @@ A collateral guard on Base Sepolia. The callback block lands a median 0.9 s (p95
 | --- | --- |
 | Execution | Three contracts live, two on Base Sepolia and the sentinel on Lasna. 20 of 20 callbacks landed in one batch, see [the goals table](#goals-for-the-every-second-counts-track) and [every hop on chain](#every-hop-on-chain-all-25-landed-latency-loops-scriptstrace_hopspy). |
 | Integration | `ReactiveRiskSentinel` uses `reactive-lib-omni`, `SYSTEM.subscribe` and `requestCallbackV_1_0`. The guard accepts only the callback proxy and the sentinel's RVM id. |
-| Usefulness | Median 0.9 s (p95 1.6 s) from the alert block to the callback block, with no keeper, and a per vault cooldown shown on live blocks. |
+| Usefulness | Median 0.9 s (p95 1.6 s) from the alert block to the callback block by block time, 1.4 s median wall clock, with no keeper, and a per vault cooldown shown on live blocks. The guard records the defensive action and does not move collateral yet, see [Limits](#limits). |
 | Craft | 16 Foundry tests, 35 pytest tests, and tests that re-read every latency number in this README from the committed records. All three contracts are source verified on Sourcify, see [Deployed Contracts](#deployed-contracts). |
 
 Check it on chain in a minute, read only, with Foundry's `cast`:
@@ -143,7 +143,7 @@ The source of all three is verified on Sourcify: the guard ([exact match](https:
 | Hop | Step | Network | Block | Verified Transaction |
 |---|---|---|---|---|
 | 1 | Origin `emitRiskAlert` (`110% < 125%`) | Base Sepolia (`84532`) | `66072712` (`0.142 s` confirm) | [`0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed`](https://sepolia.basescan.org/tx/0x7a12a51aefbec22469d89ea566b3a50acf4a290962b5ad694bc4afccadca40ed) |
-| 2 | Omni `SYSTEM.trigger` -> `requestCallbackV_1_0` | Reactive Lasna (`5318007`) | Confirmed | [`0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4`](https://lasna.reactscan.net/tx/0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4) |
+| 2 | Omni `SYSTEM.trigger` -> `requestCallbackV_1_0` | Reactive Lasna (`5318007`) | `9702510` | [`0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4`](https://lasna.reactscan.net/tx/0x04c5fe4f2874d17c8e8bc2771c3b38780875491526482cde71dd8367fefdc0c4) |
 | 3 | Destination `RebalanceExecuted` callback | Base Sepolia (`84532`) | `66072721` (`2.387 s` total loop) | [`0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9`](https://sepolia.basescan.org/tx/0x316563c15d848217e515cde1b64cc228c39a88c3a40bf605ea653cd98ad36bf9) |
 
 The callback landed 9 blocks after the origin event, 2 s apart by block timestamps (`1796136411` and `1796136413`). The 2.387 s figure is wall clock time from sending the origin transaction, measured by a script that polled every 2 s, so it is an upper bound. The script now polls every 0.25 s and records `onchain_blocks` and `onchain_seconds` as well.
